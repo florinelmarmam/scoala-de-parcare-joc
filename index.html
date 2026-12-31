@@ -283,6 +283,12 @@ button.vcard:hover{border-color:var(--signal)}
 #frCombos{display:flex;flex-wrap:wrap;gap:6px}
 .combo{background:var(--panel-2);border:1px solid var(--line);border-radius:999px;padding:6px 11px;font-size:13px;color:var(--ink)}
 .combo:hover{border-color:var(--signal)}
+#welcome{position:fixed;inset:0;z-index:25;background:rgba(12,15,18,.78);display:flex;align-items:center;justify-content:center;padding:16px}
+#welcome[hidden]{display:none}
+#welcome .card{width:100%}
+#welcome .card p{color:var(--ink);font-size:17px}
+#wcRules{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;line-height:1.4;font-size:15px}
+#welcome .card{max-height:calc(100vh - 32px);overflow-y:auto}
 </style>
 </head>
 <body>
@@ -337,7 +343,7 @@ button.vcard:hover{border-color:var(--signal)}
     <div class="brand">
       <h1>Școala de <b>parcare</b></h1>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px"><div><span class="who" id="who"></span> <span class="purse">0 lei</span></div>
-      <div style="display:flex;gap:5px"><button class="btn" id="bSnd" style="flex:0 0 auto;padding:3px 7px;font-size:12px;white-space:nowrap">Sunet: pornit</button>
+      <div style="display:flex;gap:5px"><button class="btn" id="bRules" style="flex:0 0 auto;padding:3px 7px;font-size:12px;white-space:nowrap">Reguli</button><button class="btn" id="bSnd" style="flex:0 0 auto;padding:3px 7px;font-size:12px;white-space:nowrap">Sunet: pornit</button>
       <button class="btn" id="bFull" style="flex:0 0 auto;padding:3px 7px;font-size:12px;white-space:nowrap" hidden>Ecran: complet</button></div></div>
     </div>
     <nav class="home" aria-label="Meniu principal">
@@ -409,6 +415,20 @@ button.vcard:hover{border-color:var(--signal)}
     <h2>Alege primul vehicul</h2>
     <p>Îl primești gratuit. Pe celălalt îl poți cumpăra mai târziu din Magazin, cu banii câștigați la lecții.</p>
     <div id="stList"></div>
+  </div>
+</div>
+
+<div id="welcome" role="dialog" aria-modal="true" aria-labelledby="wcTitle" hidden>
+  <div class="card">
+    <div class="eyebrow">Bun venit la școala de parcare</div>
+    <h2 id="wcTitle">Ai 5.000 lei de pornire</h2>
+    <ul id="wcRules">
+      <li>Învață să parchezi. Fiecare cursă reușită îți aduce bani.</li>
+      <li>Fiecare tamponare te costă bani.</li>
+      <li>Cu ce câștigi poți face upgrade vehiculelor tale, poți cumpăra alte vehicule sau combustibil pentru modul liber.</li>
+    </ul>
+    <p>Ai grijă cum îți cheltuiești banii. Mergi în Magazin, vezi prețurile, vezi cât îți aduce fiecare cursă reușită și fii chibzuit!</p>
+    <div class="row"><button class="btn" id="wcShop">Vezi Magazinul</button><button class="btn primary" id="wcOk">Am înțeles</button></div>
   </div>
 </div>
 
@@ -647,7 +667,7 @@ function readFree(src){
    ups, fuel si free au aparut in etapa 3.
    Salvarile din formatul 1 (scoala_parcare_v1) nu se citesc. owned si admin au aparut in etapa 2: o salvare fara ele ramane buna. */
 const SAVE_KEY='scoala_parcare_v2';
-let save={v:2,money:0,lessons:{},owned:[],admin:false,ups:{},fuel:{},free:{}};
+let save={v:2,money:0,lessons:{},owned:[],admin:false,ups:{},fuel:{},free:{},gift:false};
 try{const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');
   if(s&&typeof s==='object'&&s.v===2){save.money=s.money|0;
     if(s.lessons&&typeof s.lessons==='object') for(const id in s.lessons){const r=s.lessons[id]; if(LESSON_BY[id]&&r) save.lessons[id]={stars:r.stars|0,best:r.best|0};}
@@ -655,14 +675,14 @@ try{const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');
     save.admin=s.admin===true;
     if(s.ups&&typeof s.ups==='object') for(const vk in s.ups) if(VEH[vk]&&Array.isArray(s.ups[vk])) save.ups[vk]=s.ups[vk].filter((u,i,a)=>typeof u==='string'&&a.indexOf(u)===i);
     if(s.fuel&&typeof s.fuel==='object') for(const vk in s.fuel) if(VEH[vk]&&typeof s.fuel[vk]==='number'&&s.fuel[vk]>=0) save.fuel[vk]=s.fuel[vk];
-    readFree(s.free);}}catch(e){}
+    readFree(s.free); save.gift=s.gift===true;}}catch(e){}
 /* rezultatul salvat al unei lectii: stele (0-3) si cel mai bun punctaj */
 function lessonRes(id){return save.lessons[id]||{stars:0,best:0};}
 /* onPersist: daca jucatorul e conectat, 13-cloud.js trimite de aici progresul si in cont */
 let onPersist=null;
 function persist(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));}catch(e){} if(onPersist) onPersist();}
 /* goleste progresul de pe dispozitiv (la iesirea din cont: progresul ramane in cont) */
-function resetSave(){save.money=0; save.lessons={}; save.owned=[]; save.ups={}; save.fuel={}; save.free={}; save.admin=false; try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));}catch(e){}}
+function resetSave(){save.money=0; save.lessons={}; save.owned=[]; save.ups={}; save.fuel={}; save.free={}; save.gift=false; save.admin=false; try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));}catch(e){}}
 const fmtLei=n=>n.toLocaleString('ro-RO')+' lei';
 
 /* =====================================================================
@@ -688,6 +708,13 @@ function buyVehicle(vk){
   if(buyBlock(vk)) return false;
   save.money-=priceOf(vk); save.owned.push(vk); persist(); return true;
 }
+/* banii de pornire: se dau o singura data, dupa alegerea primului vehicul; si jucatorilor care aveau deja progres */
+const START_MONEY=5000;
+function startGift(){
+  if(save.gift||!save.owned.length) return false;
+  save.gift=true; save.money+=START_MONEY; persist(); return true;
+}
+
 /* ---------- upgrade-uri: se cumpara pe fiecare vehicul si conteaza doar in modul liber ----------
    part = cat din pretul vehiculului costa; cart = numele si descrierea pentru caruta. */
 const UPG={
@@ -3132,6 +3159,13 @@ function startFree(){
   show('game'); sndLevelStart();
 }
 $('frGo').addEventListener('click',()=>{audioInit(); if(fsWanted) fsEnter(); startFree();});
+
+/* ---------- mesajul de bun venit, cu banii de pornire: o fereastra peste pagina principala ---------- */
+/* gift = tocmai s-au primit banii de pornire; altfel fereastra e deschisa din butonul Reguli */
+function welcomeOpen(gift){$('wcTitle').textContent=gift===false?'Regulile jocului':'Ai '+fmtLei(START_MONEY)+' de pornire'; $('welcome').hidden=false;}
+$('bRules').addEventListener('click',()=>welcomeOpen(false));
+$('wcOk').addEventListener('click',()=>{$('welcome').hidden=true;});
+$('wcShop').addEventListener('click',()=>{$('welcome').hidden=true; audioInit(); shopTab='buy'; show('shop');});
 </script>
 <script>
 'use strict';
@@ -3149,6 +3183,7 @@ function show(name){
   screenName=name;
   for(const id of ['menu','learn','shop','free','start','brief','quiz','win','login','admin']) $(id).classList.toggle('on',id===name);
   $('hud').classList.toggle('on',name==='game'); $('playPanel').classList.toggle('on',name==='play');
+  if(name==='menu'&&startGift()) welcomeOpen(true);
   if(name==='menu') renderHome(); else if(name==='learn') renderLearn(); else if(name==='shop') renderShop(); else if(name==='start') renderStart(); else if(name==='free') renderFree();
   resize();
   for(const k in inp) inp[k]=false;
@@ -3316,14 +3351,14 @@ const cloud={on:!!window.FIREBASE_CONFIG_OVERRIDE||CLOUD_HOSTS.includes(location
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=()=>rej(new Error('Nu s-a încărcat '+src)); document.head.appendChild(s);});}
 const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
 /* ce se tine in cont din salvare; modul admin ramane al dispozitivului */
-const cloudState=()=>({money:save.money,lessons:save.lessons,owned:save.owned,ups:save.ups,fuel:save.fuel,free:save.free});
+const cloudState=()=>({money:save.money,lessons:save.lessons,owned:save.owned,ups:save.ups,fuel:save.fuel,free:save.free,gift:save.gift});
 /* pune pe dispozitiv progresul citit din cont */
 function cloudApply(d){
   cloud.applying=true;
   save.money=d.money|0; save.owned=Array.isArray(d.owned)?d.owned.filter((vk,i,a)=>VEH[vk]&&a.indexOf(vk)===i):[];
   save.ups={}; if(d.ups&&typeof d.ups==='object') for(const vk in d.ups) if(VEH[vk]&&Array.isArray(d.ups[vk])) save.ups[vk]=d.ups[vk].filter(u=>UPG[u]);
   save.fuel={}; if(d.fuel&&typeof d.fuel==='object') for(const vk in d.fuel) if(VEH[vk]&&typeof d.fuel[vk]==='number'&&d.fuel[vk]>=0) save.fuel[vk]=d.fuel[vk];
-  readFree(d.free);
+  readFree(d.free); save.gift=d.gift===true;
   save.lessons={}; const dl=d.lessons||{}; for(const id in dl) if(LESSON_BY[id]&&dl[id]) save.lessons[id]={stars:dl[id].stars|0,best:dl[id].best|0};
   persist(); cloud.applying=false; cloud.dirty=false;
 }
