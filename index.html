@@ -275,6 +275,14 @@ button.vcard:hover{border-color:var(--signal)}
 .acct[hidden],.acct [hidden]{display:none}
 .acct .btn.small{padding:7px 12px;font-size:13px}
 #login .field input{width:100%}
+#gsiBtn{display:inline-block;min-height:40px}
+#gsiBtn[hidden]{display:none}
+.combobox{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:10px}
+.combobox strong{font-size:14px}
+.combobox [hidden]{display:none}
+#frCombos{display:flex;flex-wrap:wrap;gap:6px}
+.combo{background:var(--panel-2);border:1px solid var(--line);border-radius:999px;padding:6px 11px;font-size:13px;color:var(--ink)}
+.combo:hover{border-color:var(--signal)}
 </style>
 </head>
 <body>
@@ -338,7 +346,7 @@ button.vcard:hover{border-color:var(--signal)}
       <button class="entry" id="hShop"><strong>Magazin</strong><span id="hShopSub"></span></button>
     </nav>
     <div class="acct" id="acct" hidden><span id="acctTxt"></span>
-      <button class="btn small" id="bLogin">Conectează-te cu Google</button><button class="btn small" id="bLogout" hidden>Ieși din cont</button></div>
+      <span id="gsiBtn" hidden></span><button class="btn small" id="bLogin">Conectează-te cu Google</button><button class="btn small" id="bLogout" hidden>Ieși din cont</button></div>
     <button class="linkbtn" id="bAdmin" hidden>Administrare</button>
   </div>
 </div>
@@ -376,7 +384,7 @@ button.vcard:hover{border-color:var(--signal)}
   <div class="wrap">
     <div class="brand"><h1>Mod liber</h1>
       <div class="brandside"><span class="purse">0 lei</span><button class="btn small" id="frBack">Înapoi</button></div></div>
-    <p class="lead">Orice vehicul al tău, în orice loc al tău. Fără punctaj, fără timp, fără întrebări. Locul rămâne cât era, dar fundul lui e deschis: poți trece prin el.</p>
+    <p class="lead">Orice vehicul al tău, în orice loc al tău. Fără timp și fără întrebări. Fundul locului e deschis: poți trece prin el. Când ești în loc, apasă „Am parcat”.</p>
     <div class="field"><label for="frVeh">Vehicul</label><select id="frVeh"></select></div>
     <div class="field"><label for="frPlace">Loc</label><select id="frPlace"></select></div>
     <p class="msg" id="frFit"></p>
@@ -389,6 +397,9 @@ button.vcard:hover{border-color:var(--signal)}
     </div>
     <p class="lead" id="frUps"></p>
     <div class="row"><button class="btn primary" id="frGo">Pornește</button></div>
+    <div class="combobox"><strong id="frCombTitle"></strong>
+      <p class="lead" id="frCombHint">Parchează un vehicul într-un loc și apasă „Am parcat”: combinația apare aici.</p>
+      <div id="frCombos"></div></div>
   </div>
 </div>
 
@@ -626,25 +637,32 @@ const ART_NOTE={
 /* =====================================================================
    STARE SALVATA
    ===================================================================== */
+/* combinatiile parcate in modul liber, dintr-o salvare sau din cont: se pastreaza doar cele cu vehicul si loc cunoscute */
+function readFree(src){
+  save.free={}; if(!src||typeof src!=='object') return;
+  for(const k in src){const p=k.split('@'); if(p.length===2&&VEH[p[0]]&&LOC[p[1]]&&src[k]) save.free[k]={acc:Math.max(0,Math.min(100,src[k].acc|0))};}
+}
 /* Format 2, de la zero: {v:2, money, lessons:{idLectie:{stars, best}}, owned:[vehicule cumparate], admin,
-   ups:{vehicul:[upgrade-uri]}, fuel:{vehicul:cat mai are in rezervor}}. ups si fuel au aparut in etapa 3.
+   ups:{vehicul:[upgrade-uri]}, fuel:{vehicul:cat mai are in rezervor}, free:{'vehicul@loc':{acc}}}.
+   ups, fuel si free au aparut in etapa 3.
    Salvarile din formatul 1 (scoala_parcare_v1) nu se citesc. owned si admin au aparut in etapa 2: o salvare fara ele ramane buna. */
 const SAVE_KEY='scoala_parcare_v2';
-let save={v:2,money:0,lessons:{},owned:[],admin:false,ups:{},fuel:{}};
+let save={v:2,money:0,lessons:{},owned:[],admin:false,ups:{},fuel:{},free:{}};
 try{const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');
   if(s&&typeof s==='object'&&s.v===2){save.money=s.money|0;
     if(s.lessons&&typeof s.lessons==='object') for(const id in s.lessons){const r=s.lessons[id]; if(LESSON_BY[id]&&r) save.lessons[id]={stars:r.stars|0,best:r.best|0};}
     if(Array.isArray(s.owned)) for(const vk of s.owned) if(VEH[vk]&&!save.owned.includes(vk)) save.owned.push(vk);
     save.admin=s.admin===true;
     if(s.ups&&typeof s.ups==='object') for(const vk in s.ups) if(VEH[vk]&&Array.isArray(s.ups[vk])) save.ups[vk]=s.ups[vk].filter((u,i,a)=>typeof u==='string'&&a.indexOf(u)===i);
-    if(s.fuel&&typeof s.fuel==='object') for(const vk in s.fuel) if(VEH[vk]&&typeof s.fuel[vk]==='number'&&s.fuel[vk]>=0) save.fuel[vk]=s.fuel[vk];}}catch(e){}
+    if(s.fuel&&typeof s.fuel==='object') for(const vk in s.fuel) if(VEH[vk]&&typeof s.fuel[vk]==='number'&&s.fuel[vk]>=0) save.fuel[vk]=s.fuel[vk];
+    readFree(s.free);}}catch(e){}
 /* rezultatul salvat al unei lectii: stele (0-3) si cel mai bun punctaj */
 function lessonRes(id){return save.lessons[id]||{stars:0,best:0};}
 /* onPersist: daca jucatorul e conectat, 13-cloud.js trimite de aici progresul si in cont */
 let onPersist=null;
 function persist(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));}catch(e){} if(onPersist) onPersist();}
 /* goleste progresul de pe dispozitiv (la iesirea din cont: progresul ramane in cont) */
-function resetSave(){save.money=0; save.lessons={}; save.owned=[]; save.ups={}; save.fuel={}; save.admin=false; try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));}catch(e){}}
+function resetSave(){save.money=0; save.lessons={}; save.owned=[]; save.ups={}; save.fuel={}; save.free={}; save.admin=false; try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));}catch(e){}}
 const fmtLei=n=>n.toLocaleString('ro-RO')+' lei';
 
 /* =====================================================================
@@ -719,6 +737,18 @@ function refuel(vk){
 }
 /* arde combustibil pentru dt secunde de mers; nu salveaza (salvarea se face rar, din joc) */
 function burnFuel(vk,dt){save.fuel[vk]=Math.max(0,fuelOf(vk)-dt/FUEL_SECONDS*(hasUp(vk,'eco')?0.75:1));}
+/* ---------- combinatii parcate in modul liber ----------
+   O combinatie este un vehicul intr-un loc. Prima reusita a fiecareia aduce FREE_REWARD lei; apoi se tine cea mai buna precizie. */
+const FREE_REWARD=100;
+const comboKey=(vk,pk)=>vk+'@'+pk;
+const comboRes=(vk,pk)=>save.free[comboKey(vk,pk)]||null;
+/* inregistreaza o parcare reusita; intoarce {first, best, reward} */
+function comboDone(vk,pk,acc){
+  const k=comboKey(vk,pk), old=save.free[k], first=!old, best=!old||acc>old.acc;
+  save.free[k]={acc:best?acc:old.acc}; if(first) save.money+=FREE_REWARD; persist();
+  return {first,best,reward:first?FREE_REWARD:0};
+}
+
 /* locurile in care poate merge jucatorul in modul liber: cele aduse de vehiculele pe care le are */
 function freePlaces(){const out=[]; for(const l of LESSONS) if(owns(l.v)&&!out.includes(l.p)) out.push(l.p); return out;}
 /* manevra pentru care e gandit un loc */
@@ -843,6 +873,8 @@ function foldAngle(V,s){
   return m;
 }
 /* cea mai mare abatere a unui element fata de directia dir */
+/* incape vehiculul, drept, in dreptunghiul locului? slot = [lungime, latime]; in lungime se pun si cei 35 cm pana la bordura */
+function fitsSlot(V,slot){const d=dims(V); return d.total<=slot[0]+0.35+0.2&&d.maxW<=slot[1]+0.2;}
 function maxOff(s,dir){
   let m=Math.abs(wrap(s.th-dir));
   for(const a of s.a) m=Math.max(m,Math.abs(wrap(a-dir)));
@@ -2031,7 +2063,7 @@ function checkParked(dt){
   else if(L.jack>0){L.jack-=dt; cls='bad'; msg='Unghi prea închis între elementele ansamblului. Mergi înainte și îndreaptă.';}
   else if(L.free&&fuelOf(L.vk)<=0){cls='bad'; msg=(L.vk==='cart'?'Calul nu mai are fân: merge doar la pas.':'Rezervor gol: mergi doar la pas, pe avarie.')+' Alimentezi din Meniu.';}
   else if(inside===total){
-    if(off<=tolA){cls='good'; msg=L.free?'Ești în loc.':Math.abs(L.v)<0.08?'Ești în loc. Corectează sau apasă „Am parcat”.':'Ești în loc. Oprește.';}
+    if(off<=tolA){cls='good'; msg=Math.abs(L.v)<0.08?'Ești în loc. Corectează sau apasă „Am parcat”.':'Ești în loc. Oprește.';}
     else{
       cls='warn';
       msg=flipped&&L.mk!=='side' ? 'Lecția cere parcare '+(L.mk==='front'?'cu fața':'cu spatele')+'.'
@@ -2049,22 +2081,35 @@ function checkParked(dt){
   L.arrow.visible=inside===0; L.arrow.position.z=-1.6-0.35*Math.sin(L.time*5);
 }
 
+/* precizie: abaterea laterala a capetelor vehiculului fata de axa locului, apoi procentul din ea si din unghi */
+function latOff(){
+  const d=L.d, s=L.s, t=L.target, pts=[[s.x+Math.cos(s.th)*d.front,s.z+Math.sin(s.th)*d.front],rearPoint(L.V,s)]; let lat=0;
+  for(const p of pts){const dx=p[0]-t.cx, dz=p[1]-t.cz; lat=Math.max(lat,Math.abs(-dx*Math.sin(t.ang)+dz*Math.cos(t.ang)));}
+  return lat;
+}
+function accOf(lat,off){const slack=Math.max(0.15,L.target.hz-L.d.maxW/2); return Math.max(0,Math.round(100-(lat/slack)*45-(off/DEG)*3.5));}
+/* "Am parcat" in modul liber: fara punctaj si fara sfarsit de cursa. Daca vehiculul e in loc, combinatia se bifeaza,
+   se tine cea mai buna precizie, iar prima reusita aduce o recompensa. Nu conteaza cu ce capat ai intrat. */
+function declareFree(){
+  const {inside,total,off,tolA}=parkState(), offF=Math.min(off,maxOff(L.s,L.needTh+Math.PI));
+  if(inside<total){L.note=2.6; L.noteText=inside?'Încă nu: doar '+Math.round(inside/total*100)+'% din vehicul e în dreptunghiul verde.':'Încă nu: vehiculul nu e în dreptunghiul verde.'; beep(160,0.25,'sawtooth',0.12); return;}
+  if(offF>tolA){L.note=2.6; L.noteText='Încă nu: ești la '+Math.round(offF/DEG)+'° față de loc. Îndreaptă vehiculul.'; beep(160,0.25,'sawtooth',0.12); return;}
+  const acc=accOf(latOff(),offF), r=comboDone(L.vk,L.pk,acc);
+  beep(660,0.15,'triangle'); setTimeout(()=>beep(880,0.15,'triangle'),140); if(r.first) setTimeout(()=>beep(1320,0.3,'triangle'),280);
+  if(r.first) floater('+'+FREE_REWARD+' lei',L.s.x,L.s.z,'#3ddc84');
+  toast(L.V.name+' · '+L.P.s+': parcat, precizie '+acc+'%.'+(r.first?' Combinație nouă: +'+fmtLei(FREE_REWARD)+'.':r.best?' Cea mai bună de până acum.':' Recordul tău rămâne '+comboRes(L.vk,L.pk).acc+'%.'));
+}
 /* Jucatorul decide cand a terminat. Punctaj din 1000: precizie 500, timp 300, fara lovituri 200.
    Timp: 300 intregi pana la tinta (cu toleranta sub 1 s), apoi scade liniar la 0 la 3 x tinta.
    Sub tinta: bonus de pana la 100 de puncte, maxim la 0,4 x tinta. */
 function declareParked(){
-  if(!L||L.done||L.free||screenName!=='game') return;
+  if(!L||L.done||screenName!=='game') return;
   if(Math.abs(L.v)>0.08){L.note=1.8; L.noteText='Oprește vehiculul, apoi apasă „Am parcat”.'; return;}
+  if(L.free){declareFree(); return;}
   const {inside,total,off,flipped,tolA,outParts}=parkState();
   L.done=true;
   const d=L.d, s=L.s, V=L.V, valid=inside===total&&off<=tolA;
-  /* precizie: abatere laterala fata de axa locului + unghi */
-  const pts=[[s.x+Math.cos(s.th)*d.front,s.z+Math.sin(s.th)*d.front]];
-  pts.push(rearPoint(V,s));
-  const t=L.target; let lat=0;
-  for(const p of pts){const dx=p[0]-t.cx, dz=p[1]-t.cz; lat=Math.max(lat,Math.abs(-dx*Math.sin(t.ang)+dz*Math.cos(t.ang)));}
-  const slack=Math.max(0.15,t.hz-d.maxW/2);
-  const acc=valid?Math.max(0,Math.round(100-(lat/slack)*45-(off/DEG)*3.5)):0;
+  const lat=latOff(), acc=valid?accOf(lat,off):0;
   const ptAcc=acc*5;
   const over=L.clock-L.par;
   const ptTime=!valid?0: over<1?300: Math.round(300*Math.max(0,1-over/(2*L.par)));
@@ -3039,7 +3084,8 @@ function renderFree(){
   fill($('frPlace'),ps,pk,k=>LOC[k].n);
   /* cum sta vehiculul fata de loc: lungimea locului este prima marime, latimea a doua */
   const m=x=>x.toFixed(1).replace('.',',')+' m', longer=d.total>P.slot[0]+0.05, wider=d.maxW>P.slot[1]-0.2;
-  $('frFit').textContent=longer&&P.k!=='kerb'?'Vehiculul are '+m(d.total)+', locul '+m(P.slot[0])+': nu încape, dar poți trece prin el.'
+  const res=comboRes(vk,pk), can=fitsSlot(V,P.slot);
+  $('frFit').textContent=res?'✓ Ai parcat aici, cu precizie '+res.acc+'%.':can&&!wider?'Combinație nouă: prima parcare reușită aduce '+fmtLei(FREE_REWARD)+'.':longer&&P.k!=='kerb'?'Vehiculul are '+m(d.total)+', locul '+m(P.slot[0])+': nu încape, dar poți trece prin el.'
     :longer?'Vehiculul are '+m(d.total)+', locul '+m(P.slot[0])+': nu încape între mașinile parcate.'
     :wider?'Locul are '+m(P.slot[1])+' lățime, vehiculul '+m(d.maxW)+': e foarte strâmt.':'';
   for(const b of $('frWeather').children){const on=b.dataset.w===weather; b.classList.toggle('primary',on); b.setAttribute('aria-pressed',on);}
@@ -3052,6 +3098,18 @@ function renderFree(){
   fb.textContent=full?(vk==='cart'?'Sacul e plin':'Rezervorul e plin'):cost===0?'Fă plinul · gratuit (admin)':save.money>=cost?'Fă plinul · '+fmtLei(cost):save.money>=1?'Alimentează de '+fmtLei(save.money)+' (plinul costă '+fmtLei(cost)+')':'Plinul costă '+fmtLei(cost)+'. Câștigi bani la Învățare.';
   const ups=UORDER.filter(uk=>hasUp(vk,uk)).map(uk=>upName(vk,uk).toLowerCase());
   $('frUps').textContent=ups.length?'Upgrade-uri montate: '+ups.join(', ')+'.':'Fără upgrade-uri. Le găsești în Magazin, la Garajul meu.';
+  /* combinatiile parcate cu vehiculele si locurile pe care le ai acum, din cate incap */
+  const possible=[]; for(const v of vs) for(const p of ps) if(fitsSlot(VEH[v],LOC[p].slot)) possible.push(comboKey(v,p));
+  const done=possible.filter(k=>save.free[k]);
+  $('frCombTitle').textContent='Combinații parcate: '+done.length+' din '+possible.length+' posibile cu vehiculele tale';
+  const cl=$('frCombos'); cl.innerHTML='';
+  for(const k of done){
+    const [v,p]=k.split('@'), b=document.createElement('button'); b.className='combo'; b.id='cb_'+v+'_'+p;
+    b.textContent=VEH[v].name+' · '+LOC[p].s+' ✓ '+save.free[k].acc+'%';
+    b.addEventListener('click',()=>{audioInit(); freeSel.v=v; freeSel.p=p; if(fsWanted) fsEnter(); startFree();});
+    cl.appendChild(b);
+  }
+  $('frCombHint').hidden=done.length>0;
   /* scena aleasa se vede in spatele ecranului */
   if(!L||!L.free||L.vk!==vk||L.pk!==pk||L.weather!==weather||L.time>0) buildFree(vk,pk);
 }
@@ -3070,7 +3128,7 @@ function startFree(){
   freeFix(); const vk=freeSel.v, pk=freeSel.p;
   buildFree(vk,pk); wheelAng=0; kbUsed=false; setGear(1); look.user=0; look.cur=0; auxUi();
   $('lvl').innerHTML=VEH[vk].name+'<small>'+L.P.s+' · <span id="clock"></span></small>';
-  $('money').textContent=fmtLei(save.money); $('bDone').hidden=true;
+  $('money').textContent=fmtLei(save.money); $('bDone').hidden=false;
   show('game'); sndLevelStart();
 }
 $('frGo').addEventListener('click',()=>{audioInit(); if(fsWanted) fsEnter(); startFree();});
@@ -3251,18 +3309,21 @@ const FIREBASE_CONFIG=window.FIREBASE_CONFIG_OVERRIDE||{
   apiKey:"AIzaSyBYBK-KC4ofP16ap2gQ2LV8Qe9asaRb6iA", authDomain:"scoala-de-parcare.firebaseapp.com", projectId:"scoala-de-parcare",
   storageBucket:"scoala-de-parcare.firebasestorage.app", messagingSenderId:"969541219112", appId:"1:969541219112:web:2692c4cec21150c1f4161d"};
 const CLOUD_HOSTS=['florinelmarmam.github.io'];
+/* identificatorul public al clientului web Google (din consola Firebase, la furnizorul Google); gol = se foloseste doar metoda de rezerva */
+const GOOGLE_CLIENT_ID=window.GOOGLE_CLIENT_ID_OVERRIDE||'';
 const FB_VER='10.12.2';
 const cloud={on:!!window.FIREBASE_CONFIG_OVERRIDE||CLOUD_HOSTS.includes(location.hostname), ready:false, uid:null, name:null, db:null, auth:null, dirty:false, pushT:0, applying:false};
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=()=>rej(new Error('Nu s-a încărcat '+src)); document.head.appendChild(s);});}
 const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
 /* ce se tine in cont din salvare; modul admin ramane al dispozitivului */
-const cloudState=()=>({money:save.money,lessons:save.lessons,owned:save.owned,ups:save.ups,fuel:save.fuel});
+const cloudState=()=>({money:save.money,lessons:save.lessons,owned:save.owned,ups:save.ups,fuel:save.fuel,free:save.free});
 /* pune pe dispozitiv progresul citit din cont */
 function cloudApply(d){
   cloud.applying=true;
   save.money=d.money|0; save.owned=Array.isArray(d.owned)?d.owned.filter((vk,i,a)=>VEH[vk]&&a.indexOf(vk)===i):[];
   save.ups={}; if(d.ups&&typeof d.ups==='object') for(const vk in d.ups) if(VEH[vk]&&Array.isArray(d.ups[vk])) save.ups[vk]=d.ups[vk].filter(u=>UPG[u]);
   save.fuel={}; if(d.fuel&&typeof d.fuel==='object') for(const vk in d.fuel) if(VEH[vk]&&typeof d.fuel[vk]==='number'&&d.fuel[vk]>=0) save.fuel[vk]=d.fuel[vk];
+  readFree(d.free);
   save.lessons={}; const dl=d.lessons||{}; for(const id in dl) if(LESSON_BY[id]&&dl[id]) save.lessons[id]={stars:dl[id].stars|0,best:dl[id].best|0};
   persist(); cloud.applying=false; cloud.dirty=false;
 }
@@ -3278,6 +3339,7 @@ async function cloudConnect(){
   cloud.auth=firebase.auth(); cloud.db=firebase.firestore();
   const user=await new Promise((res,rej)=>{const un=cloud.auth.onAuthStateChanged(u=>{un(); res(u);},rej);});
   cloud.ready=true;
+  if(GOOGLE_CLIENT_ID){ if(!window.google){try{await withTimeout(loadScript('https://accounts.google.com/gsi/client'),6000);}catch(e){}} gsiSetup(); }
   /* un cont anonim ramas dintr-o versiune veche nu poate urma jucatorul pe alt dispozitiv: se trateaza ca oaspete */
   if(user&&!user.isAnonymous) await cloudLoadUser(user);
 }
@@ -3306,7 +3368,7 @@ function acctUi(){
   const on=cloud.on&&cloud.ready;
   $('acct').hidden=!on; if(!on) return;
   $('acctTxt').textContent=cloud.name?'Progresul se salvează în contul „'+cloud.name+'”.':'Joci ca oaspete: progresul rămâne doar pe acest dispozitiv.';
-  $('bLogin').hidden=!!cloud.name; $('bLogout').hidden=!cloud.name;
+  $('gsiBtn').hidden=!!cloud.name||!cloud.gsi; $('bLogin').hidden=!!cloud.name||!!cloud.gsi; $('bLogout').hidden=!cloud.name;
 }
 const MENUS=['menu','learn','shop','free','start'];
 async function cloudStart(){
@@ -3324,32 +3386,53 @@ function nameAsk(){
   $('lgText').textContent='Îl alegi o singură dată și nu mai poate fi schimbat. 3–16 caractere: litere fără diacritice, cifre sau „_”. Folosește o poreclă, nu numele real. Progresul de pe acest dispozitiv trece în contul tău.';
   $('lgForm').hidden=false; $('uName').focus();
 }
-/* logarea porneste doar dintr-o apasare, altfel browserul blocheaza fereastra Google */
-$('bLogin').addEventListener('click',async()=>{
-  if(!cloud.ready){toast('Nu m-am putut conecta la server. Verifică internetul și reîncarcă pagina.'); return;}
-  let res;
-  try{res=await cloud.auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());}
-  catch(err){
-    const c=err&&err.code;
-    toast(c==='auth/unauthorized-domain'?'Adresa jocului nu este trecută la domeniile permise în Firebase.'
-      :c==='auth/operation-not-allowed'?'Logarea cu Google nu este pornită în Firebase.'
-      :c==='auth/popup-blocked'?'Browserul a blocat fereastra Google. Permite ferestrele pop-up pentru această pagină.'
-      :'Conectarea cu Google nu a reușit sau a fost anulată.');
-    return;
-  }
+/* dupa ce Firebase a primit contul Google: incarca progresul din cont sau cere numele de jucator */
+async function afterSignIn(user){
   try{
-    if(await cloudLoadUser(res.user)){toast('Bine ai revenit, '+cloud.name+'. Am încărcat progresul din cont.'); show('menu');}
+    if(await cloudLoadUser(user)){toast('Bine ai revenit, '+cloud.name+'. Am încărcat progresul din cont.'); show('menu');}
     else nameAsk();
   }catch(err){
     toast(err&&err.code==='permission-denied'?'Baza de date a refuzat citirea: verifică regulile din Firebase.':'Nu am putut citi progresul din cont. Verifică internetul și încearcă din nou.');
     cloud.uid=null; try{await cloud.auth.signOut();}catch(e){}
   }
   acctUi();
+}
+const signInFail=err=>{
+  const c=err&&err.code;
+  toast(c==='auth/unauthorized-domain'?'Adresa jocului nu este trecută la domeniile permise în Firebase.'
+    :c==='auth/operation-not-allowed'?'Logarea cu Google nu este pornită în Firebase.'
+    :c==='auth/popup-blocked'?'Browserul a blocat fereastra Google. Permite ferestrele pop-up pentru această pagină.'
+    :c==='auth/invalid-credential'?'Google nu a recunoscut logarea. Verifică în consola Google că adresa jocului e la originile permise.'
+    :'Conectarea cu Google nu a reușit sau a fost anulată.');
+};
+/* Metoda 1: butonul Google (Google Identity Services). Logarea se face direct la Google, iar jocul primeste un jeton
+   pe care il da lui Firebase. Nu trece prin fereastra de la firebaseapp.com, pe care Firefox si Safari o izoleaza. */
+function gsiSetup(){
+  cloud.gsi=false;
+  if(!GOOGLE_CLIENT_ID||!window.google||!google.accounts||!google.accounts.id) return;
+  try{
+    google.accounts.id.initialize({client_id:GOOGLE_CLIENT_ID, auto_select:false, callback:async r=>{
+      if(!r||!r.credential){signInFail(); return;}
+      try{const res=await cloud.auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(r.credential)); await afterSignIn(res.user);}
+      catch(err){signInFail(err);}
+    }});
+    google.accounts.id.renderButton($('gsiBtn'),{type:'standard',theme:'filled_black',size:'large',text:'signin_with',shape:'pill',locale:'ro'});
+    cloud.gsi=true;
+  }catch(e){cloud.gsi=false;}
+}
+/* Metoda 2, de rezerva (daca butonul Google nu s-a incarcat): fereastra Firebase. Porneste doar dintr-o apasare. */
+$('bLogin').addEventListener('click',async()=>{
+  if(!cloud.ready){toast('Nu m-am putut conecta la server. Verifică internetul și reîncarcă pagina.'); return;}
+  let res;
+  try{res=await cloud.auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());}
+  catch(err){signInFail(err); return;}
+  await afterSignIn(res.user);
 });
 /* la iesire progresul ramane in cont, iar dispozitivul se goleste, ca urmatorul jucator sa nu-l mosteneasca */
 async function cloudLogout(keepLocal){
   try{await cloudPush();}catch(e){}
   try{await cloud.auth.signOut();}catch(e){}
+  try{ if(cloud.gsi) google.accounts.id.disableAutoSelect(); }catch(e){}
   const had=!!cloud.name; cloud.uid=null; cloud.name=null; cloud.dirty=false;
   if(had&&!keepLocal) resetSave();
   show('menu'); acctUi();
