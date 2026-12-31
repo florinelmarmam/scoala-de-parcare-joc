@@ -269,6 +269,12 @@ button.vcard:hover{border-color:var(--signal)}
 .up small{grid-column:1;color:var(--ink-dim);font-size:12.5px;line-height:1.3}
 .up .btn{grid-row:1 / 3;grid-column:2;flex:0 0 auto;padding:7px 10px;font-size:13px;max-width:150px}
 .up.got .btn{background:none;border-color:var(--ok);color:var(--ok);opacity:1}
+
+/* ---------- cont ---------- */
+.acct{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--ink-dim);font-size:13px;line-height:1.3}
+.acct[hidden],.acct [hidden]{display:none}
+.acct .btn.small{padding:7px 12px;font-size:13px}
+#login .field input{width:100%}
 </style>
 </head>
 <body>
@@ -331,6 +337,8 @@ button.vcard:hover{border-color:var(--signal)}
       <button class="entry" id="hFree"><strong>Mod liber</strong><span id="hFreeSub"></span></button>
       <button class="entry" id="hShop"><strong>Magazin</strong><span id="hShopSub"></span></button>
     </nav>
+    <div class="acct" id="acct" hidden><span id="acctTxt"></span>
+      <button class="btn small" id="bLogin">Conectează-te cu Google</button><button class="btn small" id="bLogout" hidden>Ieși din cont</button></div>
     <button class="linkbtn" id="bAdmin" hidden>Administrare</button>
   </div>
 </div>
@@ -461,14 +469,14 @@ button.vcard:hover{border-color:var(--signal)}
   <div class="card">
     <div class="eyebrow">Școala de parcare</div>
     <h2 id="lgTitle">Se conectează…</h2>
-    <p id="lgText">Un moment, verific dacă ai deja un nume de jucător pe acest dispozitiv.</p>
+    <p id="lgText"></p>
     <form id="lgForm" hidden>
       <div class="field">
         <label for="uName">Nume de jucător</label>
         <input id="uName" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="16" placeholder="de ex. sofer_2012">
       </div>
       <p class="msg" id="lgMsg"></p>
-      <div class="row"><button class="btn primary" id="lgSave" type="submit">Păstrează numele</button></div>
+      <div class="row"><button class="btn" id="lgCancel" type="button">Renunț</button><button class="btn primary" id="lgSave" type="submit">Păstrează numele</button></div>
     </form>
     <div class="row" id="lgOffline" hidden><button class="btn" id="lgSkip">Joacă fără clasament</button><button class="btn primary" id="lgRetry">Încearcă din nou</button></div>
   </div>
@@ -632,7 +640,11 @@ try{const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');
     if(s.fuel&&typeof s.fuel==='object') for(const vk in s.fuel) if(VEH[vk]&&typeof s.fuel[vk]==='number'&&s.fuel[vk]>=0) save.fuel[vk]=s.fuel[vk];}}catch(e){}
 /* rezultatul salvat al unei lectii: stele (0-3) si cel mai bun punctaj */
 function lessonRes(id){return save.lessons[id]||{stars:0,best:0};}
-function persist(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));}catch(e){}}
+/* onPersist: daca jucatorul e conectat, 13-cloud.js trimite de aici progresul si in cont */
+let onPersist=null;
+function persist(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));}catch(e){} if(onPersist) onPersist();}
+/* goleste progresul de pe dispozitiv (la iesirea din cont: progresul ramane in cont) */
+function resetSave(){save.money=0; save.lessons={}; save.owned=[]; save.ups={}; save.fuel={}; save.admin=false; try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));}catch(e){}}
 const fmtLei=n=>n.toLocaleString('ro-RO')+' lei';
 
 /* =====================================================================
@@ -2882,7 +2894,7 @@ function vcard(vk,tag){
 /* ---------- pagina principala ---------- */
 function renderHome(){
   purseUi();
-  $('who').textContent=cloud.name||''; $('bAdmin').hidden=!cloud.ready;
+  $('who').textContent=cloud.name||''; $('bAdmin').hidden=!(cloud.name&&save.admin); acctUi();
   const mine=VORDER.filter(owns), les=LESSONS.filter(l=>owns(l.v));
   const stars=les.reduce((n,l)=>n+lessonRes(l.id).stars,0);
   $('hLearnSub').textContent='Lecții cu punctaj și demonstrație. Aici câștigi bani. '+stars+' din '+les.length*3+' stele.';
@@ -3227,16 +3239,33 @@ $('wNext').addEventListener('click',()=>{
 'use strict';
 
 /* =====================================================================
-   CLASAMENT (Firebase). Fara configurare, jocul merge doar local.
+   CONT SI CLASAMENT (Firebase). Merge doar pe adresa de gazduire a jocului; in pagina Claude conexiunile
+   externe sunt blocate, deci acolo jocul ramane doar cu salvarea de pe dispozitiv.
+   Logare: cont Google (acelasi cont = acelasi progres pe orice dispozitiv). Fara logare jocul merge ca oaspete.
    Model: usernames/{nume} -> {uid}   (garanteaza numele unic, nemodificabil)
-          users/{uid} -> {name, money, best, stars, attempts, lastAt}
+          users/{uid} -> {name, money, lessons, owned, ups, fuel, attempts, lastAt}
           users/{uid}/attempts/{id} -> o incercare
    ===================================================================== */
-const FIREBASE_CONFIG=window.FIREBASE_CONFIG_OVERRIDE||null;   /* blocul de configurare din consola Firebase */
+/* blocul de configurare din consola Firebase; nu este secret, protectia o dau regulile bazei de date */
+const FIREBASE_CONFIG=window.FIREBASE_CONFIG_OVERRIDE||{
+  apiKey:"AIzaSyBYBK-KC4ofP16ap2gQ2LV8Qe9asaRb6iA", authDomain:"scoala-de-parcare.firebaseapp.com", projectId:"scoala-de-parcare",
+  storageBucket:"scoala-de-parcare.firebasestorage.app", messagingSenderId:"969541219112", appId:"1:969541219112:web:2692c4cec21150c1f4161d"};
+const CLOUD_HOSTS=['florinelmarmam.github.io'];
 const FB_VER='10.12.2';
-const cloud={on:!!FIREBASE_CONFIG, ready:false, uid:null, name:null, db:null, auth:null};
+const cloud={on:!!window.FIREBASE_CONFIG_OVERRIDE||CLOUD_HOSTS.includes(location.hostname), ready:false, uid:null, name:null, db:null, auth:null, dirty:false, pushT:0, applying:false};
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=()=>rej(new Error('Nu s-a încărcat '+src)); document.head.appendChild(s);});}
 const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
+/* ce se tine in cont din salvare; modul admin ramane al dispozitivului */
+const cloudState=()=>({money:save.money,lessons:save.lessons,owned:save.owned,ups:save.ups,fuel:save.fuel});
+/* pune pe dispozitiv progresul citit din cont */
+function cloudApply(d){
+  cloud.applying=true;
+  save.money=d.money|0; save.owned=Array.isArray(d.owned)?d.owned.filter((vk,i,a)=>VEH[vk]&&a.indexOf(vk)===i):[];
+  save.ups={}; if(d.ups&&typeof d.ups==='object') for(const vk in d.ups) if(VEH[vk]&&Array.isArray(d.ups[vk])) save.ups[vk]=d.ups[vk].filter(u=>UPG[u]);
+  save.fuel={}; if(d.fuel&&typeof d.fuel==='object') for(const vk in d.fuel) if(VEH[vk]&&typeof d.fuel[vk]==='number'&&d.fuel[vk]>=0) save.fuel[vk]=d.fuel[vk];
+  save.lessons={}; const dl=d.lessons||{}; for(const id in dl) if(LESSON_BY[id]&&dl[id]) save.lessons[id]={stars:dl[id].stars|0,best:dl[id].best|0};
+  persist(); cloud.applying=false; cloud.dirty=false;
+}
 async function cloudConnect(){
   if(!window.firebase){
     const base=(window.FIREBASE_SDK_BASE||'https://www.gstatic.com/firebasejs/'+FB_VER+'/')+'firebase-';
@@ -3247,32 +3276,86 @@ async function cloudConnect(){
     if(window.FIREBASE_EMULATOR){firebase.firestore().useEmulator('127.0.0.1',8080); firebase.auth().useEmulator('http://127.0.0.1:9099');}
   }
   cloud.auth=firebase.auth(); cloud.db=firebase.firestore();
-  let user=await new Promise((res,rej)=>{const un=cloud.auth.onAuthStateChanged(u=>{un(); res(u);},rej);});
-  if(!user) user=(await cloud.auth.signInAnonymously()).user;
-  cloud.uid=user.uid;
-  const snap=await cloud.db.doc('users/'+cloud.uid).get();
-  if(snap.exists){
-    const d=snap.data(); cloud.name=d.name;
-    save.money=d.money|0; if(Array.isArray(d.owned)) save.owned=d.owned.filter(vk=>VEH[vk]); if(d.ups&&typeof d.ups==='object'){save.ups={}; for(const vk in d.ups) if(VEH[vk]&&Array.isArray(d.ups[vk])) save.ups[vk]=d.ups[vk].filter(u=>UPG[u]);} save.lessons={}; const dl=d.lessons||{}; for(const id in dl) if(LESSON_BY[id]&&dl[id]) save.lessons[id]={stars:dl[id].stars|0,best:dl[id].best|0}; persist();
-  }
+  const user=await new Promise((res,rej)=>{const un=cloud.auth.onAuthStateChanged(u=>{un(); res(u);},rej);});
   cloud.ready=true;
+  /* un cont anonim ramas dintr-o versiune veche nu poate urma jucatorul pe alt dispozitiv: se trateaza ca oaspete */
+  if(user&&!user.isAnonymous) await cloudLoadUser(user);
 }
+/* dupa logare: daca jucatorul are deja progres in cont, acela inlocuieste ce e pe dispozitiv; intoarce true daca are */
+async function cloudLoadUser(user){
+  cloud.uid=user.uid; cloud.name=null;
+  const snap=await cloud.db.doc('users/'+cloud.uid).get();
+  if(!snap.exists) return false;
+  const d=snap.data(); cloud.name=d.name; cloudApply(d); return true;
+}
+/* trimite progresul in cont; cel mult o data la 15 secunde, si imediat cand pagina e ascunsa sau inchisa */
+function cloudPush(){
+  clearTimeout(cloud.pushT); cloud.pushT=0;
+  if(!cloud.dirty||!cloud.ready||!cloud.name) return Promise.resolve();
+  cloud.dirty=false;
+  return cloud.db.doc('users/'+cloud.uid).update(Object.assign({lastAt:firebase.firestore.FieldValue.serverTimestamp()},cloudState())).catch(()=>{cloud.dirty=true;});
+}
+onPersist=()=>{
+  if(!cloud.on||cloud.applying||!cloud.name) return;
+  cloud.dirty=true; if(!cloud.pushT) cloud.pushT=setTimeout(cloudPush,15000);
+};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden') cloudPush();});
+window.addEventListener('pagehide',()=>{cloudPush();});
+/* randul de cont de pe pagina principala */
+function acctUi(){
+  const on=cloud.on&&cloud.ready;
+  $('acct').hidden=!on; if(!on) return;
+  $('acctTxt').textContent=cloud.name?'Progresul se salvează în contul „'+cloud.name+'”.':'Joci ca oaspete: progresul rămâne doar pe acest dispozitiv.';
+  $('bLogin').hidden=!!cloud.name; $('bLogout').hidden=!cloud.name;
+}
+const MENUS=['menu','learn','shop','free','start'];
 async function cloudStart(){
   if(!cloud.on) return;
-  show('login'); $('lgForm').hidden=true; $('lgOffline').hidden=true;
-  $('lgTitle').textContent='Se conectează…'; $('lgText').textContent='Un moment, verific dacă ai deja un nume de jucător pe acest dispozitiv.';
   try{
     await withTimeout(cloudConnect(),12000);
-    if(cloud.name){show('menu'); return;}
-    $('lgTitle').textContent='Alege-ți numele de jucător';
-    $('lgText').textContent='Îl alegi o singură dată și nu mai poate fi schimbat. 3–16 caractere: litere fără diacritice, cifre sau „_”. Folosește o poreclă, nu numele real.';
-    $('lgForm').hidden=false; $('uName').focus();
-  }catch(e){
-    $('lgTitle').textContent='Nu m-am putut conecta';
-    $('lgText').textContent='Clasamentul nu este disponibil acum. Verifică internetul și încearcă din nou, sau joacă fără ca punctajele să fie trimise.';
-    $('lgOffline').hidden=false;
-  }
+    if(cloud.uid&&!cloud.name) nameAsk();
+    else if(MENUS.includes(screenName)) show(screenName==='start'?'menu':screenName);
+  }catch(e){ /* fara internet jocul merge mai departe ca oaspete */ }
+  acctUi();
 }
+function nameAsk(){
+  show('login'); $('lgOffline').hidden=true; $('lgMsg').textContent='';
+  $('lgTitle').textContent='Alege-ți numele de jucător';
+  $('lgText').textContent='Îl alegi o singură dată și nu mai poate fi schimbat. 3–16 caractere: litere fără diacritice, cifre sau „_”. Folosește o poreclă, nu numele real. Progresul de pe acest dispozitiv trece în contul tău.';
+  $('lgForm').hidden=false; $('uName').focus();
+}
+/* logarea porneste doar dintr-o apasare, altfel browserul blocheaza fereastra Google */
+$('bLogin').addEventListener('click',async()=>{
+  if(!cloud.ready){toast('Nu m-am putut conecta la server. Verifică internetul și reîncarcă pagina.'); return;}
+  let res;
+  try{res=await cloud.auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());}
+  catch(err){
+    const c=err&&err.code;
+    toast(c==='auth/unauthorized-domain'?'Adresa jocului nu este trecută la domeniile permise în Firebase.'
+      :c==='auth/operation-not-allowed'?'Logarea cu Google nu este pornită în Firebase.'
+      :c==='auth/popup-blocked'?'Browserul a blocat fereastra Google. Permite ferestrele pop-up pentru această pagină.'
+      :'Conectarea cu Google nu a reușit sau a fost anulată.');
+    return;
+  }
+  try{
+    if(await cloudLoadUser(res.user)){toast('Bine ai revenit, '+cloud.name+'. Am încărcat progresul din cont.'); show('menu');}
+    else nameAsk();
+  }catch(err){
+    toast(err&&err.code==='permission-denied'?'Baza de date a refuzat citirea: verifică regulile din Firebase.':'Nu am putut citi progresul din cont. Verifică internetul și încearcă din nou.');
+    cloud.uid=null; try{await cloud.auth.signOut();}catch(e){}
+  }
+  acctUi();
+});
+/* la iesire progresul ramane in cont, iar dispozitivul se goleste, ca urmatorul jucator sa nu-l mosteneasca */
+async function cloudLogout(keepLocal){
+  try{await cloudPush();}catch(e){}
+  try{await cloud.auth.signOut();}catch(e){}
+  const had=!!cloud.name; cloud.uid=null; cloud.name=null; cloud.dirty=false;
+  if(had&&!keepLocal) resetSave();
+  show('menu'); acctUi();
+}
+$('bLogout').addEventListener('click',()=>cloudLogout(false));
+$('lgCancel').addEventListener('click',()=>cloudLogout(true));
 $('lgRetry').addEventListener('click',cloudStart);
 $('lgSkip').addEventListener('click',()=>show('menu'));
 $('lgForm').addEventListener('submit',async e=>{
@@ -3285,21 +3368,21 @@ $('lgForm').addEventListener('submit',async e=>{
     if(taken.exists){msg.textContent='Numele „'+name+'” este deja luat. Alege altul.'; btn.disabled=false; return;}
     const ts=firebase.firestore.FieldValue.serverTimestamp(), b=cloud.db.batch();
     b.set(cloud.db.doc('usernames/'+lower),{uid:cloud.uid});
-    b.set(cloud.db.doc('users/'+cloud.uid),{name,nameLower:lower,createdAt:ts,lastAt:ts,money:save.money,lessons:save.lessons,owned:save.owned,ups:save.ups,attempts:0});
+    b.set(cloud.db.doc('users/'+cloud.uid),Object.assign({name,nameLower:lower,createdAt:ts,lastAt:ts,attempts:0},cloudState()));
     await b.commit();
-    cloud.name=name; show('menu');
+    cloud.name=name; $('uName').value=''; show('menu'); acctUi(); toast('Cont creat. De acum progresul te urmează pe orice dispozitiv.');
   }catch(err){
-    msg.textContent=err&&err.code==='permission-denied'?'Numele a fost luat între timp. Alege altul.':'Nu am putut salva numele. Verifică internetul și încearcă din nou.';
+    msg.textContent=err&&err.code==='permission-denied'?'Numele a fost luat între timp sau regulile bazei de date nu sunt publicate. Alege altul.':'Nu am putut salva numele. Verifică internetul și încearcă din nou.';
   }
   btn.disabled=false;
 });
 function cloudSend(a){
   const el=$('wSync'); el.textContent='';
   if(!cloud.on) return;
-  if(!cloud.ready||!cloud.name){el.textContent='Punctajul nu a fost trimis: joci fără clasament.'; return;}
+  if(!cloud.ready||!cloud.name){el.textContent='Joci ca oaspete: punctajul rămâne doar pe acest dispozitiv.'; return;}
   const ts=firebase.firestore.FieldValue.serverTimestamp(), b=cloud.db.batch(), u=cloud.db.doc('users/'+cloud.uid);
   b.set(u.collection('attempts').doc(),Object.assign({at:ts},a));
-  b.update(u,{money:save.money,lessons:save.lessons,owned:save.owned,ups:save.ups,attempts:firebase.firestore.FieldValue.increment(1),lastAt:ts});
+  b.update(u,Object.assign({attempts:firebase.firestore.FieldValue.increment(1),lastAt:ts},cloudState())); cloud.dirty=false;
   el.textContent='Se trimite punctajul…';
   withTimeout(b.commit(),10000).then(()=>{el.textContent='Punctaj trimis ca „'+cloud.name+'”.';})
     .catch(()=>{el.textContent='Punctajul nu a putut fi trimis acum. Rămâne salvat pe acest dispozitiv.';});
@@ -3354,7 +3437,7 @@ $('adLogin').addEventListener('click',async()=>{
   const prov=new firebase.auth.GoogleAuthProvider(), u=cloud.auth.currentUser;
   try{
     /* leaga contul Google de jucatorul anonim de pe acest dispozitiv, ca sa nu-si piarda numele */
-    if(u&&u.isAnonymous) await u.linkWithPopup(prov); else await cloud.auth.signInWithPopup(prov);
+    await cloud.auth.signInWithPopup(prov);
   }catch(err){
     if(err&&err.code==='auth/credential-already-in-use'&&err.credential){
       try{await cloud.auth.signInWithCredential(err.credential); cloud.uid=cloud.auth.currentUser.uid;
