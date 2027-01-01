@@ -309,6 +309,11 @@ button.vcard:hover{border-color:var(--signal)}
 #bgList li.got em{color:var(--signal)}
 #wBadge{border-color:var(--signal);color:var(--ink);font-weight:700}
 #bfGhost{align-self:flex-start}
+/* haturi in locul volanului, la vehiculele trase de animale */
+#wheel #reinsSvg{display:none}
+#wheel.reins #wheelSvg{display:none}
+#wheel.reins #reinsSvg{display:block}
+#wheel.reins{cursor:ns-resize}
 </style>
 </head>
 <body>
@@ -338,6 +343,14 @@ button.vcard:hover{border-color:var(--signal)}
       <path d="M-80 -6 Q0 -30 80 -6 L80 14 Q40 12 22 30 L14 78 L-14 78 L-22 30 Q-40 12 -80 14Z" fill="#2a3138" stroke="#14181c" stroke-width="3"/>
       <circle r="24" fill="#1b2026" stroke="#14181c" stroke-width="3"/>
       <rect x="-5" y="-97" width="10" height="20" rx="3" fill="#ffc21a"/>
+    </svg>
+    <svg viewBox="-100 -100 200 200" id="reinsSvg" aria-hidden="true">
+      <rect x="-96" y="-96" width="192" height="192" rx="22" fill="rgba(20,24,28,.55)" stroke="#14181c" stroke-width="3"/>
+      <path d="M-48 -55V55M48 -55V55" stroke="#4a545f" stroke-width="4" stroke-dasharray="3 9" stroke-linecap="round"/>
+      <line id="reinLs" x1="-14" y1="-96" x2="-48" y2="-55" stroke="#8a5a2b" stroke-width="9" stroke-linecap="round"/>
+      <line id="reinRs" x1="14" y1="-96" x2="48" y2="-55" stroke="#8a5a2b" stroke-width="9" stroke-linecap="round"/>
+      <g id="reinL"><circle cx="-48" r="27" fill="#2a3138" stroke="#14181c" stroke-width="3"/><circle cx="-48" r="17" fill="none" stroke="#8a5a2b" stroke-width="8"/><path d="M-41 -8l-14 8 14 8z" fill="#ffc21a"/></g>
+      <g id="reinR"><circle cx="48" r="27" fill="#2a3138" stroke="#14181c" stroke-width="3"/><circle cx="48" r="17" fill="none" stroke="#8a5a2b" stroke-width="8"/><path d="M41 -8l14 8 -14 8z" fill="#ffc21a"/></g>
     </svg>
   </div>
   <div id="aux" role="group" aria-label="Semnalizare și frână de mână">
@@ -624,6 +637,15 @@ const VEH={
 };
 /* tras de animale? ('horse', 'dog' sau null) */
 const animalOf=vk=>VEH[vk].animal||null;
+/* Vehiculele trase de animale se conduc cu haturi, nu cu volan: textele scrise pentru volan se rescriu la afisare. */
+const REIN_TXT=[
+  [/Volan complet la (dreapta|stânga)/g,'Trage hățul din $1 până la capăt'],[/volan complet la (dreapta|stânga)/g,'hățul din $1 tras până la capăt'],
+  [/Întoarce volanul spre loc/g,'Trage hățul dinspre loc'],[/Volan spre loc/g,'Trage hățul dinspre loc'],
+  [/Volan complet spre bordură/g,'Trage până la capăt hățul dinspre bordură'],[/volan complet în sens opus/g,'celălalt hăț, tras până la capăt'],
+  [/Îndreaptă volanul/g,'Slăbește hățurile'],[/îndreaptă volanul/g,'slăbește hățurile'],[/cu volanul invers/g,'cu celălalt hăț'],
+  [/în partea opusă volanului/g,'în partea opusă hățului tras'],[/mișcări mici de volan/g,'mișcări mici din hățuri'],[/ · volan /g,' · hățuri '],[/Îndreaptă roțile/g,'Slăbește hățurile']
+];
+function reinTxt(vk,t){ if(!animalOf(vk)) return t; for(const [a,b] of REIN_TXT) t=t.replace(a,b); return t; }
 const VORDER=['car','van','bus','truck','truckr','truck2','cart','ambul','sled','chaise','caravan','tractor','limo','boat','fire','busart','coach'];
 /* MANEVRE */
 const MAN={front:{name:'Cu fața'}, back:{name:'Cu spatele'}, side:{name:'Laterală'}};
@@ -2205,14 +2227,29 @@ const wheelEl=$('wheel'), wheelSvg=$('wheelSvg');
 const WHEEL_TURN=450*DEG;     // rotatia volanului de la centru la capat
 let wheelAng=0, wheelLast=0;
 function pAngle(e){const r=wheelEl.getBoundingClientRect(); return Math.atan2(e.clientY-(r.top+r.height/2), e.clientX-(r.left+r.width/2));}
-wheelEl.addEventListener('pointerdown',e=>{e.preventDefault(); try{wheelEl.setPointerCapture(e.pointerId);}catch(_){ } inp.wheelHeld=true; wheelLast=pAngle(e); audioInit();});
+/* Haturi, la vehiculele trase de animale: doua curele in locul volanului. Tragi in jos de cea din stanga si animalele o iau
+   la stanga, cu atat mai strans cu cat tragi mai mult; hatul ramane unde l-ai lasat. rein = {side, y0, f0} cat e tinut. */
+let rein=null;
+const reinMode=()=>!!(L&&L.V.animal);
+const REIN_TRAVEL=0.55;      // cursa hatului, ca parte din inaltimea comenzii
+function reinsUi(){
+  const on=reinMode(); if(wheelEl.classList.contains('reins')!==on){wheelEl.classList.toggle('reins',on); wheelEl.setAttribute('aria-label',on?'Hățuri':'Volan');}
+  if(!on) return;
+  const k=L.steer/(L.V.steer*DEG), yl=(-55+Math.max(0,-k)*110).toFixed(1), yr=(-55+Math.max(0,k)*110).toFixed(1);
+  $('reinL').setAttribute('transform','translate(0 '+yl+')'); $('reinR').setAttribute('transform','translate(0 '+yr+')');
+  $('reinLs').setAttribute('y2',yl); $('reinRs').setAttribute('y2',yr);
+}
+wheelEl.addEventListener('pointerdown',e=>{e.preventDefault(); try{wheelEl.setPointerCapture(e.pointerId);}catch(_){ } inp.wheelHeld=true; audioInit();
+  if(reinMode()){const r=wheelEl.getBoundingClientRect(), side=e.clientX<r.left+r.width/2?-1:1, k=L.steer/(L.V.steer*DEG); rein={side,y0:e.clientY,f0:k*side>0?Math.abs(k):0}; return;}
+  wheelLast=pAngle(e);});
 wheelEl.addEventListener('pointermove',e=>{
   if(!inp.wheelHeld||!L) return;
+  if(reinMode()){ if(!rein) return; const f=Math.max(0,Math.min(1,rein.f0+(e.clientY-rein.y0)/(wheelEl.getBoundingClientRect().height*REIN_TRAVEL))); L.steer=rein.side*f*L.V.steer*DEG; return; }
   const a=pAngle(e); const dA=wrap(a-wheelLast); wheelLast=a;
   wheelAng=Math.max(-WHEEL_TURN,Math.min(WHEEL_TURN,wheelAng+dA));
   L.steer=wheelAng/WHEEL_TURN*L.V.steer*DEG;
 });
-for(const ev of ['pointerup','pointercancel','lostpointercapture']) wheelEl.addEventListener(ev,()=>{inp.wheelHeld=false;});
+for(const ev of ['pointerup','pointercancel','lostpointercapture']) wheelEl.addEventListener(ev,()=>{inp.wheelHeld=false; rein=null;});
 function holdBtn(el,key){
   el.addEventListener('pointerdown',e=>{e.preventDefault(); try{el.setPointerCapture(e.pointerId);}catch(_){ } inp[key]=true; el.classList.add('down'); audioInit();});
   for(const ev of ['pointerup','pointercancel','lostpointercapture']) el.addEventListener(ev,()=>{inp[key]=false; el.classList.remove('down');});
@@ -2296,12 +2333,13 @@ function update(dt){
   if(dir){L.steer=Math.max(-smax,Math.min(smax,L.steer+dir*smax*1.25*dt));}
   else if(!inp.wheelHeld){
     /* revenire: rapida la tastatura, proportionala cu viteza la volanul tactil (ca in realitate) */
-    const rate=kbUsed? smax*1.1 : Math.abs(L.v)*0.22;
+    /* haturile nu revin singure: raman unde au fost lasate */
+    const rate=kbUsed? smax*1.1 : V.animal?0 : Math.abs(L.v)*0.22;
     const stp=rate*dt; L.steer=Math.abs(L.steer)<=stp?0:L.steer-Math.sign(L.steer)*stp;
   }
   if(dir) kbUsed=true; if(inp.wheelHeld) kbUsed=false;
   wheelAng=L.steer/smax*WHEEL_TURN;
-  wheelSvg.style.transform='rotate('+(wheelAng/DEG).toFixed(1)+'deg)';
+  wheelSvg.style.transform='rotate('+(wheelAng/DEG).toFixed(1)+'deg)'; reinsUi();
   /* viteza */
   const gas=inp.gas||inp.up||inp.down;
   if(inp.brake){const b=L.WX.brake*dt; L.v=Math.abs(L.v)<=b?0:L.v-Math.sign(L.v)*b;}
@@ -2987,10 +3025,11 @@ function playUpdate(dt){
   playCam(dt);
   /* panoul */
   const smax=L.V.steer*DEG, pct=Math.round(Math.abs(L.steer)/smax*100);
+  $('ppWheel').style.visibility=L.V.animal?'hidden':'visible';
   $('ppWheel').style.transform='rotate('+(L.steer/smax*WHEEL_TURN/DEG).toFixed(0)+'deg)';
-  $('ppCap').textContent=play.mode==='demo'?(DEMO_CAP[a.seg]||'')+(L.V.chain&&a.g<0&&a.seg!=='end'?' '+(L.V.parts?cap1(L.V.parts[L.V.parts.length-1]):'Remorca')+' pleacă în partea opusă volanului: corectează des, cu mișcări mici.':''):(a.hb?'Frâna de mână trasă':a.g<0?'Mers înapoi':'Mers înainte');
-  $('ppInfo').textContent=clockStr(play.mode==='demo'?play.t:Math.min(play.t,L.clock))+' · '+(a.g<0?'R':'D')+' · volan '+(pct<4?'drept':pct+'% '+(L.steer>0?'dreapta':'stânga'))
-    +(L.sig?' · semnal '+(L.sig<0?'stânga':'dreapta'):'')+(a.hb?' · frâna de mână':'');
+  $('ppCap').textContent=reinTxt(L.vk,play.mode==='demo'?(DEMO_CAP[a.seg]||'')+(L.V.chain&&a.g<0&&a.seg!=='end'?' '+(L.V.parts?cap1(L.V.parts[L.V.parts.length-1]):'Remorca')+' pleacă în partea opusă volanului: corectează des, cu mișcări mici.':''):(a.hb?'Frâna de mână trasă':a.g<0?'Mers înapoi':'Mers înainte'));
+  $('ppInfo').textContent=reinTxt(L.vk,clockStr(play.mode==='demo'?play.t:Math.min(play.t,L.clock))+' · '+(a.g<0?'R':'D')+' · volan '+(pct<4?'drept':pct+'% '+(L.steer>0?'dreapta':'stânga'))
+    +(L.sig?' · semnal '+(L.sig<0?'stânga':'dreapta'):'')+(a.hb?' · frâna de mână':''));
   if(!play.seeking) $('ppSeek').value=Math.round(play.t/play.T*1000);
 }
 function playExit(again){
@@ -3060,7 +3099,7 @@ function computeDiag(){
   { let mx=0; const t=L.target, lim=L.d.total*0.6+3; for(const q of rec) if(Math.hypot(q.x-t.cx,q.z-t.cz)<lim) mx=Math.max(mx,Math.abs(q.v));
     if(mx*3.6>8) add('warn','Lângă loc ai ajuns la '+Math.round(mx*3.6)+' km/h. La manevră, viteza de pas (sub 5 km/h) îți lasă timp să corectezi.'); }
   /* 7. unghiul ansamblului */
-  if(V.chain&&L.maxFold>68*DEG) add('warn','Unghiul dintre elementele ansamblului a ajuns la '+Math.round(L.maxFold/DEG)+'° (limita e 78°). Corectează mai devreme, cu mișcări mici de volan.');
+  if(V.chain&&L.maxFold>68*DEG) add('warn',reinTxt(L.vk,'Unghiul dintre elementele ansamblului a ajuns la '+Math.round(L.maxFold/DEG)+'° (limita e 78°). Corectează mai devreme, cu mișcări mici de volan.'));
   /* 8. timp */
   if(R.valid){ if(R.over>=1) add('warn','Timp: '+clockStr(L.clock)+', cu '+Math.round(R.over)+' s peste țintă.'); else add('ok','Timp: '+clockStr(L.clock)+', în țintă.'); }
   return out;
@@ -3621,8 +3660,8 @@ function openBrief(id){
   const vk=L.vk, mk=L.mk, V=L.V, les=LESSON[mk];
   $('bfEyebrow').textContent=V.name+' · '+L.P.n;
   $('bfTitle').textContent='Parcare '+MAN[mk].name.toLowerCase();
-  $('bfSteps').innerHTML=les.steps.map(s=>'<li>'+s+'</li>').join('');
-  $('bfNote').textContent=ART_NOTE[vk]||les.note; weatherUi(); ghostUi();
+  $('bfSteps').innerHTML=les.steps.map(s=>'<li>'+reinTxt(vk,s)+'</li>').join('');
+  $('bfNote').textContent=reinTxt(vk,ART_NOTE[vk]||les.note); weatherUi(); ghostUi();
   show('brief');
 }
 /* porneste cursa pentru lectia id */
