@@ -641,6 +641,9 @@ const VEH={
   combine:{name:'Combină', info:'8,6 m · virează din spate, heder lat', price:22000, color:0x2e8b3d, eye:[0.6,3.35,0], pitch:0.72, dir:'rear', len:8.6, w:3.8, L:3.8, rear:5.4, steer:38, vmax:3.5, vrev:2, acc:1.5, pay:1500},
   truck3:{name:'Tren rutier', info:'29 m · benă + 3 remorci', price:38000, mesh:'truck', body:true, dir:'front', len:8.0, w:2.5, L:4.6, rear:2.0, steer:40, vmax:4.5, vrev:1.6, acc:1.5, pay:2600,
          chain:[{hitch:2.2, Lt:5.0, box:[-6.6,-1.0], w:2.5}, {hitch:7.0, Lt:4.9, box:[-6.6,-0.9], w:2.5}, {hitch:7.0, Lt:4.9, box:[-6.6,-0.9], w:2.5}]},
+  excav:{name:'Excavator pe șenile', info:'5,6 m · se întoarce pe loc', price:16000, color:0xf2b90c, parts:['excavatorul'], eye:[0.55,2.55,-0.55], pitch:0.75, dir:'skid', track:2.3, len:5.6, w:2.8, L:3.0, rear:2.6, steer:45, vmax:2.4, vrev:2.0, acc:1.4, pay:1300},
+  tug:  {name:'Tractor de aeroport cu avion', info:'13 m · împinge avionul cu bara', price:30000, color:0xf4f6f7, parts:['tractorul','avionul'], eye:[0.9,1.55,-0.35], dir:'front', len:3.2, w:1.9, L:1.9, rear:0.7, steer:42, vmax:3.5, vrev:1.6, acc:1.6, pay:2200,
+         chain:[{mesh:'plane', lampY:1.5, hitch:0.9, Lt:5.2, box:[-9.6,-1.6], w:1.5, wide:[[-5.9,-4.1,9.0],[-9.6,-8.7,3.6]]}]},
   trolley:{name:'Cărucior de supermarket', info:'1,75 m · împins, se întoarce aproape pe loc', price:3000, animal:'person', parts:['căruciorul'], eye:[-0.55,1.62,0], dir:'front', len:1.75, w:0.72, L:0.7, rear:0.75, steer:70, vmax:2.0, vrev:1.2, acc:1.8, pay:400}
 };
 /* tras de animale? ('horse', 'dog' sau null) */
@@ -656,7 +659,7 @@ const REIN_TXT=[
 /* haturi au doar vehiculele trase de animale; caruciorul impins de om are volan pe ecran */
 const reinsOf=vk=>{const a=animalOf(vk); return a==='horse'||a==='dog';};
 function reinTxt(vk,t){ if(!reinsOf(vk)) return t; for(const [a,b] of REIN_TXT) t=t.replace(a,b); return t; }
-const VORDER=['car','van','bus','truck','truckr','truck2','cart','ambul','sled','chaise','caravan','tractor','limo','boat','fire','busart','coach','trolley','fork','combine','truck3'];
+const VORDER=['car','van','bus','truck','truckr','truck2','cart','ambul','sled','chaise','caravan','tractor','limo','boat','fire','busart','coach','trolley','fork','combine','truck3','excav','tug'];
 /* MANEVRE */
 const MAN={front:{name:'Cu fața'}, back:{name:'Cu spatele'}, side:{name:'Laterală'}};
 const MORDER=['front','back','side'];
@@ -702,7 +705,9 @@ const LOC={
   carucioare:     {n:'Locul cărucioarelor',s:'Cărucioare',    k:'garage',deco:'corral',   slot:[2.4,1.4],   road:8.5,   gab:1.75, seed:328},
   rafturi:        {n:'Depozit, între rafturi',s:'Rafturi',    k:'garage',deco:'racks',    slot:[4.6,2.3],   road:8.5,   gab:3.6,  seed:335},
   hambar:         {n:'Hambar',s:'Hambar',                     k:'garage',deco:'barn',     slot:[10.2,4.9],  road:14.18, gab:8.6,  seed:342},
-  platforma_mare: {n:'Platformă pentru trenuri rutiere',s:'Platformă',k:'lot',deco:'warehouse',slot:[31.2,3.6],road:40.44,gab:28.8,seed:349, park:'truck'}
+  platforma_mare: {n:'Platformă pentru trenuri rutiere',s:'Platformă',k:'lot',deco:'warehouse',slot:[31.2,3.6],road:40.44,gab:28.8,seed:349, park:'truck'},
+  groapa:         {n:'Șantier îngust, prin poartă',s:'Șantier îngust',k:'gate',deco:'warehouse',slot:[7.0,3.9], road:8.4,   gab:5.6,  seed:356},
+  hangar:         {n:'Hangar',s:'Hangar',                     k:'garage',deco:'hangar',   slot:[14.6,10.4], road:19.9,  gab:13.0, seed:363}
 };
 /* LECTII: v = vehiculul, p = locul, m = manevra. Ordinea de aici este ordinea din meniu si cea a butonului "Urmatoarea".
    Combinatiile care lipsesc nu se practica (2 remorci cu spatele). id-ul lectiei e si cheia din salvare si din clasament. */
@@ -740,7 +745,9 @@ const LESSONS=[
   {id:'trolley_front',v:'trolley',p:'carucioare',    m:'front'},
   {id:'fork_front',  v:'fork',  p:'rafturi',         m:'front'},
   {id:'combine_front',v:'combine',p:'hambar',        m:'front'},
-  {id:'truck3_front',v:'truck3',p:'platforma_mare',  m:'front'}
+  {id:'truck3_front',v:'truck3',p:'platforma_mare',  m:'front'},
+  {id:'excav_front', v:'excav', p:'groapa',          m:'front'},
+  {id:'tug_back',    v:'tug',   p:'hangar',          m:'back'}
 ];
 const LESSON_BY={}; for(const l of LESSONS) LESSON_BY[l.id]=l;
 const LESSON_COUNT=LESSONS.length;
@@ -771,6 +778,8 @@ const ART_NOTE={
   trolley:'Căruciorul se întoarce aproape pe loc: roțile din față sunt libere, cele din spate fixe. Intrarea e îngustă, așa că aliniază-te din timp și intră încet.',
   fork:'Stivuitorul virează cu roțile din spate: fața se întoarce pe loc, iar spatele mătură larg în partea opusă virajului. Lasă loc în spate înainte să virezi și intră cu furcile înainte.',
   combine:'Combina virează tot din spate, iar hederul din față e cea mai lată parte. Spatele iese mult în afara virajului: urmărește-l, nu doar hederul.',
+  excav:'Excavatorul nu are roți directoare: virează frânând o șenilă. Cu volanul puțin întors merge în curbă; cu volanul la capăt se întoarce pe loc, fără să înainteze. Drumul e prea îngust pentru un viraj obișnuit: oprește în dreptul porții, întoarce-te pe loc și intră drept. Când te rotești, brațul din față și contragreutatea din spate mătură un cerc: ține-te pe mijlocul drumului.',
+  tug:'Împingi avionul cu spatele, cu bara prinsă de roata din față. Avionul reacționează ca o remorcă scurtă, iar aripile sunt mult mai late decât fuzelajul: urmărește vârfurile aripilor, nu botul. Corecții mici și dese.',
   truck3:'Trei remorci, aproape 29 de metri. Fiecare remorcă taie curba mai mult decât cea dinaintea ei: virează târziu și larg, apoi îndreaptă tot ansamblul înainte de intrare.',
   truck:'Semiremorca virează invers la mersul cu spatele: volan la stânga împinge spatele remorcii spre dreapta. Corecții mici și dese. Dacă unghiul dintre cap și remorcă se închide prea mult, mergi înainte și îndreaptă.',
   truckr:'Camion cu benă proprie și o remorcă trasă de un protap. Cupla e în spatele camionului, nu deasupra punții, așa că la mersul cu spatele remorca reacționează mai repede și mai brusc decât o semiremorcă. Corecții mici, viteză de pas.',
@@ -1048,7 +1057,7 @@ function hitchPoints(V,s){
 function dims(V){
   const C=chainOf(V), front=V.len-V.rear;
   let back=V.rear, maxW=V.w;
-  if(C.length){let h=0; for(const T of C){h+=T.hitch||0; maxW=Math.max(maxW,T.w);} back=h-C[C.length-1].box[0];}
+  if(C.length){let h=0; for(const T of C){h+=T.hitch||0; maxW=Math.max(maxW,T.w); if(T.wide) for(const e of T.wide) maxW=Math.max(maxW,e[2]);} back=h-C[C.length-1].box[0];}
   return {front, back, total:front+back, maxW};
 }
 /* mijlocul capatului din spate al ultimului element: [x, z, unghi, jumatate de latime] */
@@ -1058,14 +1067,19 @@ function rearPoint(V,s){
   const h=hitchPoints(V,s)[n-1], b=C[n-1].box[0], a=s.a[n-1];
   return [h[0]+Math.cos(a)*b, h[1]+Math.sin(a)*b, a, C[n-1].w/2];
 }
-/* cutiile de coliziune: capul, apoi fiecare element din lant */
+/* cutiile de coliziune: capul, apoi fiecare element din lant; la sfarsit cutiile in plus ale elementelor cu parti mai late decat
+   corpul (T.wide = [[x0, x1, latime], ...]: aripile si ampenajul avionului). el = al catelea element din ansamblu e cutia. */
 function partsOf(V,s){
-  const out=[{cx:s.x+Math.cos(s.th)*(V.len/2-V.rear), cz:s.z+Math.sin(s.th)*(V.len/2-V.rear), hx:V.len/2, hz:V.w/2, ang:s.th}];
+  const out=[{cx:s.x+Math.cos(s.th)*(V.len/2-V.rear), cz:s.z+Math.sin(s.th)*(V.len/2-V.rear), hx:V.len/2, hz:V.w/2, ang:s.th, el:0}];
   const C=chainOf(V); if(!C.length) return out;
   const H=hitchPoints(V,s);
   for(let i=0;i<C.length;i++){
     const b=C[i].box, m=(b[0]+b[1])/2, h=H[i], a=s.a[i];
-    out.push({cx:h[0]+Math.cos(a)*m, cz:h[1]+Math.sin(a)*m, hx:(b[1]-b[0])/2, hz:C[i].w/2, ang:a});
+    out.push({cx:h[0]+Math.cos(a)*m, cz:h[1]+Math.sin(a)*m, hx:(b[1]-b[0])/2, hz:C[i].w/2, ang:a, el:i+1});
+  }
+  for(let i=0;i<C.length;i++) if(C[i].wide) for(const e of C[i].wide){
+    const m=(e[0]+e[1])/2, h=H[i], a=s.a[i];
+    out.push({cx:h[0]+Math.cos(a)*m, cz:h[1]+Math.sin(a)*m, hx:(e[1]-e[0])/2, hz:e[2]/2, ang:a, el:i+1});
   }
   return out;
 }
@@ -1077,6 +1091,8 @@ function foldAngle(V,s){
 }
 /* cea mai mare abatere a unui element fata de directia dir */
 /* incape vehiculul, drept, in dreptunghiul locului? slot = [lungime, latime]; in lungime se pun si cei 35 cm pana la bordura */
+/* incape vehiculul pe drumul din fata locului, la pornire? Conteaza doar la cele foarte late (avionul): restul incap peste tot. */
+function roadFits(V,P){const hw=dims(V).maxW/2; return P.k==='kerb'?P.road>=2*hw+1.6:P.road*0.45>=hw+0.8;}
 function fitsSlot(V,slot){const d=dims(V); return d.total<=slot[0]+0.35+0.2&&d.maxW<=slot[1]+0.2;}
 function maxOff(s,dir){
   let m=Math.abs(wrap(s.th-dir));
@@ -1087,11 +1103,17 @@ function maxOff(s,dir){
    Capul: V.dir spune ce punte vireaza. 'front': referinta e puntea spate, cea fixa. 'rear' (stivuitor, combina): referinta e puntea
    din fata, tot cea fixa, iar puntea directoare e la L in spatele ei. Punctul de referinta se misca la fel in ambele cazuri,
    cu volanul la dreapta vehiculul o ia la dreapta; difera doar caroseria, care la 'rear' se intinde mai ales in spatele referintei.
+   'skid' (senile): nu exista roti directoare. Volanul franeaza senila din interiorul virajului: cea din exterior parcurge ds, cea din
+   interior ds*(1-2f), unde f = volan/volan maxim. Centrul inainteaza cu ds*(1-|f|) si se roteste cu 2*ds*f/ecartament; cu volanul la
+   capat sta pe loc si doar se roteste. ds ramane distanta parcursa de senila din exterior.
    Element cu cupla pe puntea capului (primul din lant, hitch 0): formula exacta a remorcii.
    Orice alt element (protap sau al doilea, al treilea...): tragere discreta - puntea lui ramane la distanta fixa
    de cupla si se aliniaza spre pozitia noua a cuplei. */
 function advance(V,s,ds,steer){
-  const C=chainOf(V), n={x:s.x+Math.cos(s.th)*ds, z:s.z+Math.sin(s.th)*ds, th:s.th+ds/V.L*Math.tan(steer), a:s.a};
+  let n;
+  if(V.dir==='skid'){const f=Math.max(-1,Math.min(1,steer/(V.steer*DEG))), m=ds*(1-Math.abs(f)); n={x:s.x+Math.cos(s.th)*m, z:s.z+Math.sin(s.th)*m, th:s.th+2*ds*f/V.track, a:s.a};}
+  else n={x:s.x+Math.cos(s.th)*ds, z:s.z+Math.sin(s.th)*ds, th:s.th+ds/V.L*Math.tan(steer), a:s.a};
+  const C=chainOf(V);
   if(!C.length) return n;
   const a=new Array(C.length); n.a=a;
   /* punctul de referinta si unghiul elementului din fata, inainte (p) si dupa pas (q) */
@@ -1421,6 +1443,37 @@ function buildLead(vk0,color){
     for(const s of [-1,1]){box(g,0.06,0.18,0.34,0xfff3b0,1.32,3.55,s*0.75,{emissive:0x7a6a20}); box(g,0.06,0.2,0.34,0xc92a1e,x0,1.9,s*(bh-0.35),{emissive:0x4a0d08});
       const w=wheel(g,0.95,0.7,0,s*(bh-0.36)); w.children[1].material=mat(0xe8b923);
       const r=wheel(g,0.55,0.45,-V.L,s*(bh-0.45)); r.children[1].material=mat(0xe8b923); fw.push(r);}
+  }else if(vk==='excav'){ /* excavator: doua senile, platforma rotativa cu cabina in stanga si brat strans in fata */
+    const dark=0x23272c, steel=0x3a4048, tl=4.2, tw=0.55, tz=V.track/2;
+    for(const s of [-1,1]){
+      box(g,tl,0.5,tw,dark,0,0.45,s*tz); box(g,tl-0.5,0.22,tw-0.12,steel,0,0.45,s*tz);
+      for(const e of [-1,1]){const r=new THREE.Mesh(new THREE.CylinderGeometry(0.35,0.35,tw,12),mat(dark)); r.rotation.x=Math.PI/2; r.position.set(e*tl/2,0.45,s*tz); r.castShadow=true; g.add(r);}
+      for(let i=0;i<9;i++) box(g,0.1,0.06,tw+0.04,0x14171a,-tl/2+0.3+i*(tl-0.6)/8,0.72,s*tz);
+    }
+    box(g,1.6,0.3,V.track-tw,steel,0,0.55,0);
+    const tt=new THREE.Mesh(new THREE.CylinderGeometry(0.8,0.8,0.25,16),mat(steel)); tt.position.set(0,0.88,0); g.add(tt);
+    box(g,3.9,0.95,V.w-0.1,color,-0.65,1.5,0);
+    box(g,1.1,0.5,V.w-0.1,dark,x0+0.55,1.28,0);
+    box(g,1.5,0.5,1.3,color,-1.2,2.2,0.55); box(g,0.5,0.12,0.5,dark,-1.7,2.5,-0.7);
+    box(g,1.35,1.45,1.05,glass,0.75,2.7,-0.8,{transparent:true,opacity:0.8}); box(g,1.45,0.1,1.15,color,0.75,3.45,-0.8);
+    for(const px of [0.1,1.4]) for(const pz of [-1.3,-0.3]) box(g,0.07,1.45,0.07,color,px,2.7,pz);
+    /* bratul, strans: urca din fata platformei, apoi coboara spre cupa */
+    const boom=box(g,2.5,0.42,0.45,color,1.45,2.85,0.35); boom.rotation.z=0.85;
+    const stick=box(g,2.1,0.32,0.36,color,2.45,2.75,0.35); stick.rotation.z=-1.2;
+    const cyl=box(g,1.4,0.14,0.14,0xc9ced3,1.25,2.3,0.35); cyl.rotation.z=1.0;
+    box(g,0.7,0.7,1.0,dark,2.6,1.45,0.35); for(let i=0;i<4;i++) box(g,0.2,0.12,0.12,0xc9ced3,2.88,1.12,0.35-0.36+i*0.24);
+    for(const s of [-1,1]){box(g,0.06,0.16,0.3,0xfff3b0,1.46,1.75,s*(hw-0.3),{emissive:0x7a6a20}); box(g,0.06,0.18,0.3,0xc92a1e,x0,1.6,s*(hw-0.3),{emissive:0x4a0d08});}
+    box(g,0.16,0.12,0.16,0xff8a1c,0.75,3.56,-0.8,{emissive:0x7a3a08});
+  }else if(vk==='tug'){ /* tractor de aeroport: jos si lat, cu cabina mica in fata si bara de impins in spate */
+    const dark=0x2a2f35;
+    box(g,V.len,0.55,V.w,color,(x0+x1)/2,0.62,0);
+    box(g,V.len,0.12,V.w+0.04,0xe8b923,(x0+x1)/2,0.4,0);
+    box(g,1.1,0.75,V.w*0.8,glass,1.25,1.25,0,{transparent:true,opacity:0.8}); box(g,1.2,0.08,V.w*0.86,color,1.25,1.66,0);
+    box(g,1.1,0.25,V.w*0.8,dark,-0.1,1.0,0);
+    box(g,0.16,0.12,0.16,0xff8a1c,1.25,1.76,0,{emissive:0x7a3a08});
+    box(g,0.3,0.12,0.3,dark,x0-0.05,0.5,0);
+    for(const s of [-1,1]){box(g,0.06,0.16,0.3,0xfff3b0,x1,0.7,s*hw*0.65,{emissive:0x7a6a20}); box(g,0.06,0.16,0.3,0xc92a1e,x0,0.72,s*hw*0.65,{emissive:0x4a0d08});
+      wheel(g,0.36,0.3,0,s*(hw-0.12)); fw.push(wheel(g,0.36,0.3,V.L,s*(hw-0.12)));}
   }else if(vk==='trolley'){ /* carucior de cumparaturi impins de un om; rotile libere sunt in fata */
     const wire=0xc9ced3, hz=0.29;
     box(g,1.0,0.03,2*hz,wire,0.5,0.55,0);
@@ -1509,6 +1562,26 @@ function buildTrailer(vk0,color,loaded,idx){
     if(loaded) for(let i=0;i<3;i++){const m=new THREE.Mesh(new THREE.CylinderGeometry(0.62,0.62,T.w-0.5,12),mat(0xd8b24a)); m.rotation.x=Math.PI/2; m.position.set(b[0]+0.75+i*1.3,1.75,0); m.castShadow=true; g.add(m);}
     for(const s of [-1,1]) wheel(g,0.5,0.34,-T.Lt,s*(hw-0.2));
     drawbar(0.75,b[1]); tail(1.0);
+  }else if(vk==='plane'){ /* avion mic cu elice: bara de impins prinsa de roata din fata, fuzelaj, aripi sus, ampenaj */
+    const white=0xf4f6f7, blue=0x2f5fae, dark=0x2a2f35, fy=1.75, nose=b[1], W=T.wide[0], S=T.wide[1], wx=(W[0]+W[1])/2;
+    box(g,-nose-0.75,0.1,0.1,0xe8b923,(nose-0.75)/2,0.45,0); box(g,0.5,0.3,0.14,0xe8b923,nose-0.75,0.5,0);
+    const fus=new THREE.Mesh(new THREE.CylinderGeometry(0.75,0.75,5.0,14),mat(white)); fus.rotation.z=Math.PI/2; fus.position.set(nose-3.0,fy,0); fus.castShadow=true; g.add(fus);
+    const nc=new THREE.Mesh(new THREE.ConeGeometry(0.75,1.0,14),mat(white)); nc.rotation.z=-Math.PI/2; nc.position.set(nose-0.5,fy,0); nc.castShadow=true; g.add(nc);
+    const tc=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.75,3.0,14),mat(white)); tc.rotation.z=Math.PI/2; tc.position.set(b[0]+1.5,fy+0.18,0); tc.castShadow=true; g.add(tc);
+    box(g,4.6,0.16,1.52,blue,nose-3.0,fy-0.1,0);
+    box(g,1.3,0.5,1.3,glass,nose-1.5,fy+0.45,0);
+    /* elicea si botul ei */
+    box(g,0.06,2.0,0.16,dark,nose+0.02,fy,0); box(g,0.25,0.25,0.25,dark,nose-0.05,fy,0);
+    /* aripi sus, cu varfuri colorate si montanti */
+    box(g,W[1]-W[0],0.16,W[2],white,wx,fy+0.78,0);
+    for(const s of [-1,1]){box(g,W[1]-W[0],0.17,0.6,blue,wx,fy+0.78,s*(W[2]/2-0.3)); const st=box(g,0.08,1.35,0.08,white,wx,fy+0.2,s*1.35); st.rotation.x=s*0.85;
+      box(g,0.1,0.1,0.14,s<0?0xc92a1e:0x3ddc84,wx+0.5,fy+0.78,s*(W[2]/2),{emissive:s<0?0x4a0d08:0x0d4a20});}
+    /* ampenaj */
+    box(g,S[1]-S[0],0.1,S[2],white,(S[0]+S[1])/2,fy+0.4,0);
+    const fin=box(g,1.3,1.6,0.1,blue,b[0]+0.7,fy+1.15,0); fin.rotation.z=-0.25;
+    /* tren de aterizare: roata din fata si doua roti principale, pe puntea elementului */
+    box(g,0.08,0.9,0.08,dark,-2.4,0.75,0); wheel(g,0.26,0.16,-2.4,0);
+    for(const s of [-1,1]){const lg=box(g,0.08,1.25,0.08,dark,-T.Lt,0.78,s*0.95); lg.rotation.x=-s*0.45; wheel(g,0.32,0.2,-T.Lt,s*1.3);}
   }else if(vk==='boat'){ /* peridoc cu barca: coca alba, punte albastra, motor la pupa */
     const x0=b[0]+0.5, x1=b[1]-0.6, bl=x1-x0;
     for(const s of [-1,1]){box(g,len-0.4,0.1,0.1,0x2a2f35,mid-0.1,0.5,s*0.55); wheel(g,0.33,0.2,-T.Lt,s*(hw-0.12));}
@@ -1645,7 +1718,7 @@ function buildLevel(vk,pk,mk,free){
     const k0=Math.ceil((xmin+2)/sw), k1=Math.floor((xmax-2)/sw);
     if(P.k==='garage'){
       /* un rand de cladiri lipite; locul liber este golul dintre ele */
-      const st={racks:{wall:0xd9731c,door:0x2f5fae,h:3.2,roof:0xc9a66b,roof2:0xb58a4f},corral:{wall:0xaab2ba,door:0x2f5fae,h:1.05,roof:0xc9ced3,roof2:0xb9c0c7},barn:{wall:0x8a5a33,door:0x4a2c16,h:3.3,roof:0x9a6a3c,roof2:0x7a4f2a},depot:{wall:0xaab2ba,door:0x2f5fae,h:4.8,roof:0x8a939c,roof2:0x9aa3ab}}[deco]
+      const st={hangar:{wall:0xc9d1d9,door:0x8a939c,h:6.2,roof:0x9aa3ac,roof2:0x8a939c},racks:{wall:0xd9731c,door:0x2f5fae,h:3.2,roof:0xc9a66b,roof2:0xb58a4f},corral:{wall:0xaab2ba,door:0x2f5fae,h:1.05,roof:0xc9ced3,roof2:0xb9c0c7},barn:{wall:0x8a5a33,door:0x4a2c16,h:3.3,roof:0x9a6a3c,roof2:0x7a4f2a},depot:{wall:0xaab2ba,door:0x2f5fae,h:4.8,roof:0x8a939c,roof2:0x9aa3ab}}[deco]
              ||{wall:0xd9d4c7,door:0xb5462f,h:2.7,roof:0x8d949b,roof2:0xa3a9af};
       if(snowy){st.roof=0xeef2f5; st.roof2=0xdfe5ea;}
       lotFloor='paving';
@@ -1973,7 +2046,7 @@ function buildLevel(vk,pk,mk,free){
   const lastG=chainG.length?chainG[chainG.length-1]:lead.group, lastX=C.length?C[C.length-1].box[0]:-V.rear, lastHw=(C.length?C[C.length-1].w:V.w)/2;
   /* stopuri de frana si lampi de mers inapoi, pe ultimul element */
   const lamps={brake:[],rev:[]};
-  const LAMPY={fork:0.95,combine:1.9,car:0.72,van:1.1,bus:0.9,truck:1.3,ambul:1.2,limo:0.72,fire:1.1,tractor:1.5}, yLead=LAMPY[mesh]||0.9, yLast=C.length?C[C.length-1].lampY||yLead:yLead;
+  const LAMPY={excav:1.6,tug:0.7,fork:0.95,combine:1.9,car:0.72,van:1.1,bus:0.9,truck:1.3,ambul:1.2,limo:0.72,fire:1.1,tractor:1.5}, yLead=LAMPY[mesh]||0.9, yLast=C.length?C[C.length-1].lampY||yLead:yLead;
   if(!V.animal){
     const rx=lastX, hw=lastHw;
     const ly=yLast;
@@ -2164,14 +2237,14 @@ function wheelPts(){
   const V=L.V, s=L.s, out=[], add=(ox,oz,ang,lx,hw,rear)=>{for(const sg of [-1,1]){const p=localToWorld(ox,oz,ang,lx,sg*hw); out.push([p[0],p[1],ang,rear]);}};
   const C=chainOf(V), H=hitchPoints(V,s);
   /* animalele nu au roti; caruciorul impins de om are */
-  if(!V.animal||V.animal==='person'){add(s.x,s.z,s.th,0,V.w/2-0.18,!C.length); add(s.x,s.z,s.th,V.dir==='rear'?-V.L:V.L,V.w/2-0.18,false);}
+  if(!V.animal||V.animal==='person'){add(s.x,s.z,s.th,0,V.w/2-0.18,!C.length); add(s.x,s.z,s.th,V.dir==='rear'?-V.L:V.dir==='skid'?-V.L/2:V.L,V.w/2-0.18,false);}
   /* puntea fiecarui element tras; ultima din ansamblu conteaza ca roata din spate */
   C.forEach((T,i)=>add(H[i][0],H[i][1],s.a[i],-T.Lt,T.w/2-0.2,i===C.length-1));
   return out;
 }
 /* [x, y, z, fel]: fel 0 = teava joasa, spre spate; 1 = cosuri verticale in spatele cabinei de camion (x se calculeaza); 2 = cos vertical la x dat */
 const EXHAUST={car:[[-0.95,0.34,0.45,0]],van:[[-1.25,0.38,0.5,0]],bus:[[-3.25,0.45,-0.8,0]],truck:[[2.65,3.45,1.05,1],[2.65,3.45,-1.05,1]],
-  fork:[[-1.9,0.9,0.4,0]],combine:[[-0.6,4.0,1.2,2]],ambul:[[-1.3,0.38,0.5,0]],limo:[[-1.25,0.34,0.45,0]],fire:[[-2.35,0.5,0.9,0]],tractor:[[2.2,3.1,0.55,2]]};
+  fork:[[-1.9,0.9,0.4,0]],excav:[[-1.7,2.5,-0.7,2]],tug:[[-0.6,0.5,0.6,0]],combine:[[-0.6,4.0,1.2,2]],ambul:[[-1.3,0.38,0.5,0]],limo:[[-1.25,0.34,0.45,0]],fire:[[-2.35,0.5,0.9,0]],tractor:[[2.2,3.1,0.55,2]]};
 function fxUpdate(dt){
   const V=L.V, s=L.s, sp=Math.abs(L.v), gas=inp.gas||inp.up||inp.down;
   const braking=inp.brake||(gas&&L.v*L.gear<-0.05);
@@ -2469,7 +2542,7 @@ function update(dt){
       const imp=Math.abs(L.v); L.v=-L.v*0.25;
       if(imp>0.3&&L.cool<=0){
         const fine0=imp<1.1?75:imp<2.6?120:500, fine=L.free&&hasUp(L.vk,'insure')?Math.round(fine0/2):fine0;
-        L.events.push({t:L.clock,x:hit.p.cx,z:hit.p.cz,part:partsOf(V,n).findIndex(q=>q.ang===hit.p.ang&&q.cx===hit.p.cx),o:hit.o,kmh:imp*3.6,s:n});
+        L.events.push({t:L.clock,x:hit.p.cx,z:hit.p.cz,part:partsOf(V,n).findIndex(q=>q.ang===hit.p.ang&&q.cx===hit.p.cx&&q.hz===hit.p.hz),o:hit.o,kmh:imp*3.6,s:n});
         L.hits++; L.fines+=fine; save.money=Math.max(0,save.money-fine); persist(); L.cool=0.7; L.shake=Math.min(1.2,0.25+imp*0.25);
         const px=(hit.p.cx*0.35+L.s.x*0.65), pz=(hit.p.cz*0.35+L.s.z*0.65);
         floater('−'+fine+' lei',hit.p.cx,hit.p.cz); spark(px,pz); sndHit(imp,hit.o.kind); buzz(Math.round(Math.min(160,40+imp*45)));
@@ -2866,7 +2939,10 @@ function dArc(V,s,steer,until,out,seg,maxDist){
   while(!until(s)){ if(dist>maxDist) return null; s=advance(V,s,DSTEP,steer); out.push(dSt(s,steer,1,seg)); dist+=DSTEP; }
   return s;
 }
-function dClear(states){for(let i=0;i<states.length;i+=2) if(collides(states[i])) return false; return !states.length||!collides(states[states.length-1]);}
+/* un traseu e bun daca nu loveste nimic si daca ansamblul nu se frange peste DFOLD: jocul opreste vehiculul la 78 de grade,
+   deci demonstratia nu are voie sa arate ce jucatorul nu poate face */
+const DFOLD=72*DEG;
+function dClear(states){const ch=chainOf(L.V).length>0; for(let i=0;i<states.length;i+=2){if(collides(states[i])) return false; if(ch&&foldAngle(L.V,states[i])>DFOLD) return false;} return !states.length||!collides(states[states.length-1]);}
 function parkedPose(){const d=L.d,t=L.target,th=L.needTh,off=(d.front-d.back)/2; return straightState(L.V,t.cx-Math.cos(th)*off,t.cz-Math.sin(th)*off,th);}
 /* mutare laterala pe carosabil, mergand inainte: viraj intr-o parte, apoi in cealalta, pana vehiculul e din nou drept */
 function dShift(V,s0,dz,seg){
@@ -2899,7 +2975,8 @@ function demoFront(){
         s=dRun(V,s,P.z-s.z,0,out,'in');
         const sv=L.s; L.s=s; const ps=parkState(); L.s=sv;
         if(ps.inside<ps.total||ps.off>ps.tolA*0.75) continue;
-        const cost=ps.off+Math.abs(bias)*0.02+(S0.z-zs)*0.003;
+        /* pe senile se prefera intoarcerea pe loc: asta e manevra care se invata */
+        const cost=ps.off+Math.abs(bias)*0.02+(S0.z-zs)*0.003+(V.dir==='skid'?(1-f)*0.2:0);
         if(best&&cost>=best.cost) continue;
         if(!dClear(out)) continue;
         best={cost,states:out,key};
@@ -2979,7 +3056,8 @@ function buildDemo(){
   const out=[Object.assign(dSt(L.s0,0,1,'start'),{t:0}),Object.assign(dSt(L.s0,0,1,'start'),{t:2.4})];
   let t=2.4, prev=L.s0, pg=1, keyT=0;
   for(let i=0;i<st.length;i++){
-    const q=st[i], dist=Math.hypot(q.x-prev.x,q.z-prev.z);
+    /* pe senile, la intoarcerea pe loc centrul nu se misca: timpul se masoara dupa drumul senilei din exterior */
+    const q=st[i], dist=V.dir==='skid'?Math.max(Math.hypot(q.x-prev.x,q.z-prev.z),Math.abs(wrap(q.th-prev.th))*V.track/2):Math.hypot(q.x-prev.x,q.z-prev.z);
     if(q.g!==pg){t+=1.6; out.push(Object.assign({},out[out.length-1],{t,seg:q.seg,g:q.g,st:q.st})); pg=q.g;}
     t+=dist/(q.g>0?vf:vr); out.push(Object.assign({},q,{t}));
     if(i===r.key) keyT=t;
@@ -3022,10 +3100,10 @@ function trackSet(states,full,refColor){
   /* cate o urma pentru fiecare roata (stanga si dreapta) a fiecarei punti; calul are o singura urma */
   const C=chainOf(V), pts={fL:[],fR:[],rL:[],rR:[],r:[]}; C.forEach((_,i)=>{pts['t'+i+'L']=[]; pts['t'+i+'R']=[];});
   const pair=(kL,kR,x,z,ang,hw)=>{const nx=-Math.sin(ang)*hw, nz=Math.cos(ang)*hw; pts[kL].push([x-nx,z-nz]); pts[kR].push([x+nx,z+nz]);};
-  const hwL=V.w/2-0.14;
+  const hwL=V.w/2-0.14, AX2=V.dir==='rear'?-V.L:V.dir==='skid'?0:V.L;
   for(const s of states){
     pts.r.push([s.x,s.z]);
-    if(!cart){ pair('rL','rR',s.x,s.z,s.th,hwL); pair('fL','fR',s.x+Math.cos(s.th)*V.L,s.z+Math.sin(s.th)*V.L,s.th,hwL); }
+    if(!cart){ pair('rL','rR',s.x,s.z,s.th,hwL); pair('fL','fR',s.x+Math.cos(s.th)*AX2,s.z+Math.sin(s.th)*AX2,s.th,hwL); }
     if(C.length){const H=hitchPoints(V,s); C.forEach((T,i)=>pair('t'+i+'L','t'+i+'R',H[i][0]-Math.cos(s.a[i])*T.Lt,H[i][1]-Math.sin(s.a[i])*T.Lt,s.a[i],T.w/2-0.14));}
   }
   const w=Math.max(0.13,Math.min(0.24,L.d.total*0.018));
@@ -3165,7 +3243,7 @@ function computeDiag(){
   /* 3. lovituri */
   L.events.slice(0,3).forEach(ev=>{
     const parts=partsOf(V,ev.s), pi=Math.max(0,ev.part), what=ev.o.kind==='veh'?'un vehicul parcat':ev.o.kind==='curb'?'bordura':'un zid sau un gard';
-    add('bad','La '+clockStr(ev.t)+' ai lovit '+what+' cu '+nearCorner(parts[pi],ev.o)+(PART.length>1?' ('+PART[Math.min(pi,PART.length-1)]+')':'')+', la '+Math.round(ev.kmh)+' km/h. Locul e marcat cu roșu.');
+    add('bad','La '+clockStr(ev.t)+' ai lovit '+what+' cu '+nearCorner(parts[pi],ev.o)+(PART.length>1?' ('+PART[Math.min(parts[pi].el,PART.length-1)]+')':'')+', la '+Math.round(ev.kmh)+' km/h. Locul e marcat cu roșu.');
   });
   if(L.events.length>3) add('bad','În total '+L.events.length+' lovituri.');
   /* 4. punctul-cheie al manevrei, fata de demonstratie */
@@ -3659,8 +3737,10 @@ function renderStart(){
 /* ---------- mod liber: alegi vehiculul, locul si vremea; fara punctaj, cu combustibil ---------- */
 const freeSel={v:null,p:null};
 function freeFix(){
-  const vs=VORDER.filter(owns), ps=freePlaces();
+  const vs=VORDER.filter(owns);
   if(!vs.includes(freeSel.v)) freeSel.v=vs[0];
+  /* vehiculele foarte late (avionul) nu se ofera pe drumurile pe care nu incap */
+  const ps=freePlaces().filter(p=>roadFits(VEH[freeSel.v],LOC[p]));
   if(!ps.includes(freeSel.p)) freeSel.p=(lessonsOf(freeSel.v)[0]||{p:ps[0]}).p;
   return {vs,ps};
 }
@@ -3676,6 +3756,7 @@ function renderFree(){
   $('frFit').textContent=(snowOnly?'Sania merge doar pe zăpadă. ':'')+(res?'✓ Ai parcat aici, cu precizie '+res.acc+'%.':can&&!wider?'Combinație nouă: prima parcare reușită aduce '+fmtLei(FREE_REWARD)+'.':longer&&P.k!=='kerb'?'Vehiculul are '+m(d.total)+', locul '+m(P.slot[0])+': nu încape, dar poți trece prin el.'
     :longer?'Vehiculul are '+m(d.total)+', locul '+m(P.slot[0])+': nu încape între mașinile parcate.'
     :wider?'Locul are '+m(P.slot[1])+' lățime, vehiculul '+m(d.maxW)+': e foarte strâmt.':'');
+  if(freePlaces().length>ps.length) $('frFit').textContent+=' Avionul e prea lat pentru drumurile înguste: îți arăt doar locurile unde încape.';
   for(const b of $('frWeather').children){const on=b.dataset.w===weather; b.classList.toggle('primary',on); b.setAttribute('aria-pressed',on); b.disabled=snowOnly&&!on;}
   const pct=fuelPct(vk), cost=refuelCost(vk), full=fuelCap(vk)-fuelOf(vk)<=1e-9, mins=Math.round(FUEL_SECONDS*fuelOf(vk)/(hasUp(vk,'eco')?0.75:1)/60);
   $('frFuelName').textContent=fuelWord(vk)+': '+pct+'%';
@@ -3687,7 +3768,7 @@ function renderFree(){
   const ups=UORDER.filter(uk=>hasUp(vk,uk)).map(uk=>upName(vk,uk).toLowerCase());
   $('frUps').textContent=ups.length?'Upgrade-uri montate: '+ups.join(', ')+'.':'Fără upgrade-uri. Le găsești în Magazin, la Garajul meu.';
   /* combinatiile parcate cu vehiculele si locurile pe care le ai acum, din cate incap */
-  const possible=[]; for(const v of vs) for(const p of ps) if(fitsSlot(VEH[v],LOC[p].slot)) possible.push(comboKey(v,p));
+  const possible=[]; for(const v of vs) for(const p of freePlaces()) if(fitsSlot(VEH[v],LOC[p].slot)&&roadFits(VEH[v],LOC[p])) possible.push(comboKey(v,p));
   const done=possible.filter(k=>save.free[k]);
   $('frCombTitle').textContent='Combinații parcate: '+done.length+' din '+possible.length+' posibile cu vehiculele tale';
   const cl=$('frCombos'); cl.innerHTML='';
