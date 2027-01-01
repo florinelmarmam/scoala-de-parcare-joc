@@ -1594,6 +1594,15 @@ function buildLevel(vk,pk,mk,free){
         }
         obstacles.push({cx:k*sw,cz:sd/2+0.2,hx:sd/2,hz:sw/2-0.03,ang:Math.PI/2,kind:'wall'});
       }
+      /* Intrarea in locul liber: cate un stalp opac, in culoarea de semnalizare, pe coltul fiecarei cladiri vecine, si un soclu
+         la cladirea transparenta, ca marginile de care te poti lovi sa se vada. Stau in amprenta cladirilor: nu adauga obstacole. */
+      /* marcate userData.after0: adaugate dupa referinta dinaintea refacerii, care numara doar scena de atunci */
+      const mark=m=>{m.userData.after0=true; return m;};
+      for(const sx of [-1,1]){
+        const px=sx*(sw/2+0.19);
+        mark(box(world,0.32,st.h+0.35,0.32,0xffc21a,px,(st.h+0.35)/2,0.36)); mark(box(world,0.34,0.5,0.34,0x1b2026,px,0.25,0.36)); mark(box(world,0.34,0.3,0.34,0x1b2026,px,st.h*0.62,0.36));
+      }
+      if(k0<=-1){ mark(box(world,0.14,0.5,sd,st.door,-(sw/2+0.1),0.25,sd/2+0.2)); mark(box(world,sw-0.06,0.5,0.14,st.door,-sw,0.25,0.27)); }
       if(!free) box(world,sw,st.h,0.2,st.wall,0,st.h/2,sd+0.3);
       const roof=box(world,sw,0.12,sd,st.roof,0,st.h+0.06,sd/2+0.2,{transparent:true,opacity:0.2}); roof.castShadow=false;
     }else if(P.k==='gate'){
