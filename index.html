@@ -2266,14 +2266,24 @@ function camGoal(){
   const asp=camera.aspect, tanV=Math.tan(camera.fov*DEG/2);
   /* pe latime (z) incadreaza si vehiculul, si locul intreg, ca la ansamblurile lungi sa se vada capatul locului */
   const tzh=L.target.ang?L.target.hx:L.target.hz; let z0=L.target.cz-tzh-1, z1=L.target.cz+tzh+1.5;
-  for(const pt of partsOf(L.V,s)) for(const c of corners(pt)){if(c[1]-2<z0) z0=c[1]-2; if(c[1]+2>z1) z1=c[1]+2;}
+  let v0=Infinity, v1=-Infinity;
+  for(const pt of partsOf(L.V,s)) for(const c of corners(pt)){if(c[1]-2<z0) z0=c[1]-2; if(c[1]+2>z1) z1=c[1]+2; if(c[1]<v0) v0=c[1]; if(c[1]>v1) v1=c[1];}
   const needV=Math.abs(dx)/2+d.total*0.75+5.5, needH=Math.max((z1-z0)/2, Math.min(d.total*0.55+3,14));
   const k=camMode?1.0:1.12;
   let h=Math.max(needV/(tanV*k), needH/(tanV*asp*k));
   h=Math.max(13,Math.min(h,95));
   /* in portret, comenzile ocupa partea de jos: impinge scena in sus */
   const back=asp<1?h*tanV*0.22:h*tanV*0.06;
-  return {x:vcx+dx/2-back, z:(z0+z1)/2, h};
+  /* cand locul si vehiculul nu incap amandoua pe latime nici la inaltimea maxima (loc adanc, drum lat, ecran ingust), vehiculul are
+     prioritate: centrul se muta cat e nevoie ca el sa ramana intreg in cadru, cu 2 m margine, si se vede din loc cat mai incape */
+  let cz=(z0+z1)/2; const half=h*tanV*asp;
+  if((z1-z0)/2>half*k){const m=Math.min(2,Math.max(0,half-(v1-v0)/2)), lo=v1+m-half, hi=v0-m+half; cz=lo<=hi?Math.max(lo,Math.min(hi,cz)):(v0+v1)/2;}
+  const cx=vcx+dx/2-back;
+  /* in vederea inclinata ce e sub centrul ecranului e mai aproape de camera si apare mai lat: urca atat cat sa incapa colturile vehiculului */
+  if(!camMode){const t=0.52, q=Math.sqrt(1+t*t); let need=h;
+    for(const pt of partsOf(L.V,s)) for(const c of corners(pt)) need=Math.max(need,(Math.abs(c[1]-cz)*q/(tanV*asp*0.96)-(c[0]-cx)*t)/(1+t*t));
+    h=Math.min(95,need);}
+  return {x:cx, z:cz, h};
 }
 /* punctul ochilor soferului, in reperul vehiculului (x inainte, y sus, z dreapta); la caruta, in reperul carutei */
 const EYE={car:[1.15,1.22,-0.38],van:[2.45,1.62,-0.5],bus:[7.2,2.0,-0.7],truck:[3.9,2.55,-0.6],truckr:[4.9,2.55,-0.6],truck2:[4.9,2.55,-0.6]};
