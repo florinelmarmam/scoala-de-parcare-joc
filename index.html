@@ -289,6 +289,7 @@ button.vcard:hover{border-color:var(--signal)}
 #welcome .card p{color:var(--ink);font-size:17px}
 #wcRules{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;line-height:1.4;font-size:15px}
 #welcome .card{max-height:calc(100vh - 32px);overflow-y:auto}
+#shAdminAcct[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -379,7 +380,8 @@ button.vcard:hover{border-color:var(--signal)}
           <input id="shCode" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40"></div>
         <div class="row"><button class="btn primary" type="submit">Deblochează</button></div>
       </form>
-      <div class="note" id="shAdminOn" hidden>Mod admin activ: toate vehiculele sunt deblocate pe acest dispozitiv, fără să fie cumpărate.
+      <button class="btn small" id="shAdminAcct" hidden>Activează modul admin</button>
+      <div class="note" id="shAdminOn" hidden><span id="shAdminTxt">Mod admin activ: toate vehiculele sunt deblocate pe acest dispozitiv, fără să fie cumpărate.</span>
         <div class="row" style="margin-top:8px"><button class="btn small" id="shAdminOff">Dezactivează</button></div></div>
       <p class="msg" id="shMsg"></p>
     </div>
@@ -3340,7 +3342,10 @@ function renderShop(){
       act.appendChild(b); c.appendChild(act); list.appendChild(c);
     }
   }
-  $('shCodeOpen').hidden=save.admin||!$('shCodeForm').hidden; $('shAdminOn').hidden=!save.admin; if(save.admin) $('shCodeForm').hidden=true;
+  const acctAdmin=typeof cloud==='object'&&cloud.isAdmin;
+  $('shCodeOpen').hidden=save.admin||acctAdmin||!$('shCodeForm').hidden; $('shAdminOn').hidden=!save.admin; if(save.admin) $('shCodeForm').hidden=true;
+  $('shAdminAcct').hidden=!acctAdmin||save.admin;
+  $('shAdminTxt').textContent=acctAdmin?'Mod admin activ, din contul tău de administrator: toate vehiculele sunt deblocate, fără să fie cumpărate. Dacă îl dezactivezi, rămâne oprit până îl repornești sau până la următoarea logare.':'Mod admin activ: toate vehiculele sunt deblocate pe acest dispozitiv, fără să fie cumpărate.';
 }
 $('shTabMine').addEventListener('click',()=>{shopTab='mine'; renderShop();});
 $('shTabBuy').addEventListener('click',()=>{shopTab='buy'; renderShop();});
@@ -3351,7 +3356,8 @@ $('shCodeForm').addEventListener('submit',e=>{
   else $('shMsg').textContent='Codul nu este corect.';
   renderShop();
 });
-$('shAdminOff').addEventListener('click',()=>{adminOff(); $('shMsg').textContent=''; show('shop');});
+$('shAdminOff').addEventListener('click',()=>{if(!(typeof cloud==='object'&&adminAcct(false))) adminOff(); $('shMsg').textContent=''; show('shop');});
+$('shAdminAcct').addEventListener('click',()=>{if(adminAcct(true)){shopTab='mine'; toast('Mod admin activ: toate vehiculele sunt deblocate.');} show('shop');});
 
 /* ---------- prima deschidere: alegerea vehiculului de start ---------- */
 function renderStart(){
@@ -3616,7 +3622,7 @@ const CLOUD_HOSTS=['florinelmarmam.github.io'];
 /* identificatorul public al clientului web Google (din consola Firebase, la furnizorul Google); gol = se foloseste doar metoda de rezerva */
 const GOOGLE_CLIENT_ID=window.GOOGLE_CLIENT_ID_OVERRIDE||'';
 const FB_VER='10.12.2';
-const cloud={on:!!window.FIREBASE_CONFIG_OVERRIDE||CLOUD_HOSTS.includes(location.hostname), ready:false, uid:null, name:null, db:null, auth:null, dirty:false, pushT:0, applying:false};
+const cloud={on:!!window.FIREBASE_CONFIG_OVERRIDE||CLOUD_HOSTS.includes(location.hostname), ready:false, uid:null, name:null, db:null, auth:null, dirty:false, pushT:0, applying:false, isAdmin:false};
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=()=>rej(new Error('Nu s-a încărcat '+src)); document.head.appendChild(s);});}
 const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
 /* ce se tine in cont din salvare; modul admin ramane al dispozitivului */
@@ -3652,8 +3658,21 @@ async function cloudLoadUser(user){
   cloud.uid=user.uid; cloud.name=null;
   const snap=await cloud.db.doc('users/'+cloud.uid).get();
   if(!snap.exists) return false;
-  const d=snap.data(); cloud.name=d.name; cloudApply(d); return true;
+  const d=snap.data(); cloud.name=d.name; cloudApply(d); await adminProbe(); return true;
 }
+/* Administratorul este contul Google trecut in regulile bazei de date (nu in cod). Jocul afla daca acest cont e al lui
+   incercand o citire pe care regulile o permit doar administratorului. Daca da, modul admin porneste singur, la fiecare
+   logare si la fiecare deschidere a jocului, in afara de cazul in care administratorul l-a oprit el insusi pe acest dispozitiv. */
+const ADMIN_OFF_KEY='scoala_parcare_admin_oprit';
+function adminPaused(){try{return localStorage.getItem(ADMIN_OFF_KEY)==='1';}catch(e){return false;}}
+function adminPause(on){try{ if(on) localStorage.setItem(ADMIN_OFF_KEY,'1'); else localStorage.removeItem(ADMIN_OFF_KEY); }catch(e){}}
+async function adminProbe(){
+  cloud.isAdmin=false;
+  try{ await cloud.db.collection('usernames').limit(1).get(); cloud.isAdmin=true; }catch(e){}
+  if(cloud.isAdmin&&!adminPaused()&&!save.admin){save.admin=true; persist();}
+}
+/* administratorul isi porneste sau opreste singur modul admin; oprirea tine pana la urmatoarea logare */
+function adminAcct(on){ if(!cloud.isAdmin) return false; adminPause(!on); save.admin=!!on; persist(); return true; }
 /* trimite progresul in cont; cel mult o data la 15 secunde, si imediat cand pagina e ascunsa sau inchisa */
 function cloudPush(){
   clearTimeout(cloud.pushT); cloud.pushT=0;
@@ -3692,6 +3711,7 @@ function nameAsk(){
 }
 /* dupa ce Firebase a primit contul Google: incarca progresul din cont sau cere numele de jucator */
 async function afterSignIn(user){
+  adminPause(false);   /* o logare noua reporneste modul admin al administratorului */
   try{
     if(await cloudLoadUser(user)){toast('Bine ai revenit, '+cloud.name+'. Am încărcat progresul din cont.'); show('menu');}
     else nameAsk();
@@ -3738,6 +3758,7 @@ async function cloudLogout(keepLocal){
   try{await cloud.auth.signOut();}catch(e){}
   try{ if(cloud.gsi) google.accounts.id.disableAutoSelect(); }catch(e){}
   const had=!!cloud.name; cloud.uid=null; cloud.name=null; cloud.dirty=false;
+  if(cloud.isAdmin){cloud.isAdmin=false; adminPause(false); save.admin=false; persist();}   /* modul admin pleaca odata cu contul */
   if(had&&!keepLocal) resetSave();
   show('menu'); acctUi();
 }
