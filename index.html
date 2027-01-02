@@ -323,6 +323,9 @@ button.vcard:hover{border-color:var(--signal)}
 .chcard select{font:inherit;color:var(--ink);background:var(--asphalt);border:1px solid var(--line);border-radius:10px;padding:11px 10px;font-size:16px;width:100%}
 .chcard select:focus-visible{outline:3px solid var(--signal);outline-offset:1px}
 .chcard .btn{flex:0 0 auto}
+/* clasament: numele jucatorului la stanga */
+#board th:nth-child(2),#board td:nth-child(2){text-align:left}
+#board th:first-child,#board td:first-child{text-align:left;width:1%}
 </style>
 </head>
 <body>
@@ -396,7 +399,7 @@ button.vcard:hover{border-color:var(--signal)}
       <button class="entry" id="hShop"><strong>Magazin</strong><span id="hShopSub"></span></button>
     </nav>
     <div class="acct" id="acct" hidden><span id="acctTxt"></span>
-      <span id="gsiBtn" hidden></span><button class="btn small" id="bLogin">Conectează-te cu Google</button><button class="btn small" id="bLogout" hidden>Ieși din cont</button></div>
+      <span id="gsiBtn" hidden></span><button class="btn small" id="bLogin">Conectează-te cu Google</button><button class="btn small" id="bLogout" hidden>Ieși din cont</button><button class="btn small" id="bBoard">Clasament</button></div>
     <button class="linkbtn" id="bAdmin" hidden>Administrare</button>
   </div>
 </div>
@@ -586,6 +589,15 @@ button.vcard:hover{border-color:var(--signal)}
       <div class="row"><button class="btn" id="lgCancel" type="button">Renunț</button><button class="btn primary" id="lgSave" type="submit">Păstrează numele</button></div>
     </form>
     <div class="row" id="lgOffline" hidden><button class="btn" id="lgSkip">Joacă fără clasament</button><button class="btn primary" id="lgRetry">Încearcă din nou</button></div>
+  </div>
+</div>
+
+<div class="screen" id="board">
+  <div class="wrap">
+    <div class="brand"><h1>Clasament</h1><button class="btn" id="bdBack" style="flex:0 0 auto">Înapoi la meniu</button></div>
+    <p class="lead" id="bdText"></p>
+    <div class="tblwrap" id="bdWrap" hidden><table><thead><tr><th>Loc</th><th>Jucător</th><th>Punctaj total</th><th>Lecții</th></tr></thead><tbody id="bdRows"></tbody></table></div>
+    <p class="lead" id="bdMe"></p>
   </div>
 </div>
 
@@ -3935,7 +3947,7 @@ function show(name){
   if((name==='free')&&!hasStarted()) name='start';
   screenName=name;
   if((name==='chal')&&!hasStarted()) name='start';
-  for(const id of ['menu','learn','shop','free','start','brief','quiz','win','login','admin','chal','chalEnd']) $(id).classList.toggle('on',id===name);
+  for(const id of ['menu','learn','shop','free','start','brief','quiz','win','login','admin','chal','chalEnd','board']) $(id).classList.toggle('on',id===name);
   $('hud').classList.toggle('on',name==='game'); $('playPanel').classList.toggle('on',name==='play');
   if(name==='menu'&&startGift()) welcomeOpen(true);
   if(name==='menu') badgeNotify();
@@ -4107,6 +4119,7 @@ $('wNext').addEventListener('click',()=>{
    Model: usernames/{nume} -> {uid}   (garanteaza numele unic, nemodificabil)
           users/{uid} -> {name, money, lessons, owned, ups, fuel, attempts, lastAt}
           users/{uid}/attempts/{id} -> o incercare
+          scores/{uid} -> {name, total, lessons, at}   (clasamentul: singurul lucru pe care il vad ceilalti jucatori)
    ===================================================================== */
 /* blocul de configurare din consola Firebase; nu este secret, protectia o dau regulile bazei de date */
 const FIREBASE_CONFIG=window.FIREBASE_CONFIG_OVERRIDE||{
@@ -4152,7 +4165,7 @@ async function cloudLoadUser(user){
   cloud.uid=user.uid; cloud.name=null;
   const snap=await cloud.db.doc('users/'+cloud.uid).get();
   if(!snap.exists) return false;
-  const d=snap.data(); cloud.name=d.name; cloudApply(d); await adminProbe(); return true;
+  const d=snap.data(); cloud.name=d.name; cloudApply(d); await adminProbe(); boardPush(); return true;
 }
 /* Administratorul este contul Google trecut in regulile bazei de date (nu in cod). Jocul afla daca acest cont e al lui
    incercand o citire pe care regulile o permit doar administratorului. Daca da, modul admin porneste singur, la fiecare
@@ -4172,7 +4185,8 @@ function cloudPush(){
   clearTimeout(cloud.pushT); cloud.pushT=0;
   if(!cloud.dirty||!cloud.ready||!cloud.name) return Promise.resolve();
   cloud.dirty=false;
-  return cloud.db.doc('users/'+cloud.uid).update(Object.assign({lastAt:firebase.firestore.FieldValue.serverTimestamp()},cloudState())).catch(()=>{cloud.dirty=true;});
+  const bp=boardPush();
+  return cloud.db.doc('users/'+cloud.uid).update(Object.assign({lastAt:firebase.firestore.FieldValue.serverTimestamp()},cloudState())).catch(()=>{cloud.dirty=true;}).then(()=>bp);
 }
 onPersist=()=>{
   if(!cloud.on||cloud.applying||!cloud.name) return;
@@ -4251,7 +4265,7 @@ async function cloudLogout(keepLocal){
   try{await cloudPush();}catch(e){}
   try{await cloud.auth.signOut();}catch(e){}
   try{ if(cloud.gsi) google.accounts.id.disableAutoSelect(); }catch(e){}
-  const had=!!cloud.name; cloud.uid=null; cloud.name=null; cloud.dirty=false;
+  const had=!!cloud.name; cloud.uid=null; cloud.name=null; cloud.dirty=false; cloud.board=null;
   if(cloud.isAdmin){cloud.isAdmin=false; adminPause(false); save.admin=false; persist();}   /* modul admin pleaca odata cu contul */
   if(had&&!keepLocal) resetSave();
   show('menu'); acctUi();
@@ -4272,7 +4286,7 @@ $('lgForm').addEventListener('submit',async e=>{
     b.set(cloud.db.doc('usernames/'+lower),{uid:cloud.uid});
     b.set(cloud.db.doc('users/'+cloud.uid),Object.assign({name,nameLower:lower,createdAt:ts,lastAt:ts,attempts:0},cloudState()));
     await b.commit();
-    cloud.name=name; $('uName').value=''; show('menu'); acctUi(); toast('Cont creat. De acum progresul te urmează pe orice dispozitiv.');
+    cloud.name=name; boardPush(); $('uName').value=''; show('menu'); acctUi(); toast('Cont creat. De acum progresul te urmează pe orice dispozitiv.');
   }catch(err){
     msg.textContent=err&&err.code==='permission-denied'?'Numele a fost luat între timp sau regulile bazei de date nu sunt publicate. Alege altul.':'Nu am putut salva numele. Verifică internetul și încearcă din nou.';
   }
@@ -4286,9 +4300,52 @@ function cloudSend(a){
   b.set(u.collection('attempts').doc(),Object.assign({at:ts},a));
   b.update(u,Object.assign({attempts:firebase.firestore.FieldValue.increment(1),lastAt:ts},cloudState())); cloud.dirty=false;
   el.textContent='Se trimite punctajul…';
+  boardPush();
   withTimeout(b.commit(),10000).then(()=>{el.textContent='Punctaj trimis ca „'+cloud.name+'”.';})
     .catch(()=>{el.textContent='Punctajul nu a putut fi trimis acum. Rămâne salvat pe acest dispozitiv.';});
 }
+
+/* ---------- clasamentul: suma celor mai bune punctaje la lectii ----------
+   Sta intr-o colectie separata, scores/{uid}, cu numele de jucator si punctajul. Restul contului (bani, garaj, incercari)
+   ramane privat. Scrierea e separata de salvarea progresului: daca regulile clasamentului nu sunt publicate, progresul se salveaza oricum. */
+const BOARD_N=50;
+function boardScore(){let total=0,n=0; for(const id in save.lessons){const r=save.lessons[id]; if(LESSON_BY[id]&&r&&r.best>0){total+=r.best|0; n++;}} return {total,n};}
+/* trimite punctajul doar cand s-a schimbat fata de ultima trimitere reusita */
+function boardPush(){
+  if(!cloud.ready||!cloud.name||!cloud.uid) return Promise.resolve(false);
+  const s=boardScore(), key=cloud.uid+':'+s.total+':'+s.n;
+  if(cloud.board===key) return Promise.resolve(true);
+  try{
+    return cloud.db.doc('scores/'+cloud.uid).set({name:cloud.name,total:s.total,lessons:s.n,at:firebase.firestore.FieldValue.serverTimestamp()})
+      .then(()=>{cloud.board=key; return true;}).catch(()=>false);
+  }catch(e){return Promise.resolve(false);}
+}
+async function boardOpen(){
+  show('board'); $('bdWrap').hidden=true; $('bdMe').textContent=''; const txt=$('bdText');
+  if(!cloud.ready){txt.textContent='Nu m-am putut conecta la server. Verifică internetul și reîncarcă pagina.'; return;}
+  if(!cloud.name){txt.textContent='Clasamentul este pentru jucătorii cu cont. Conectează-te cu Google din pagina principală, apoi revino aici.'; return;}
+  txt.textContent='Se încarcă clasamentul…';
+  try{
+    await boardPush();
+    const qs=await withTimeout(cloud.db.collection('scores').orderBy('total','desc').limit(BOARD_N).get(),10000);
+    const tb=$('bdRows'); tb.textContent=''; let i=0, rank=0, prev=null, mine=0;
+    qs.forEach(doc=>{
+      const d=doc.data(), total=d.total|0; if(total<=0) return;
+      i++; if(total!==prev){rank=i; prev=total;}   /* la egalitate, acelasi loc */
+      const tr=document.createElement('tr'); cell(tr,String(rank)); cell(tr,String(d.name||'?')); cell(tr,String(total)); cell(tr,(d.lessons|0)+' / '+LESSON_COUNT);
+      if(doc.id===cloud.uid){tr.className='sel'; mine=rank;}
+      tb.appendChild(tr);
+    });
+    const s=boardScore();
+    txt.textContent=i?'Suma celor mai bune punctaje la lecții. Primii '+BOARD_N+' jucători; la egalitate, același loc.':'Niciun jucător nu are încă punctaj. Termină o lecție și ești primul.';
+    $('bdWrap').hidden=!i;
+    $('bdMe').textContent=mine?'Ești pe locul '+mine+', cu '+s.total+' puncte.':s.total>0?'Nu ești între primii '+BOARD_N+'. Punctajul tău: '+s.total+'.':'Nu ai încă punctaj: termină o lecție ca să intri în clasament.';
+  }catch(err){
+    txt.textContent=err&&err.code==='permission-denied'?'Clasamentul nu este pornit încă: regulile lui nu au fost publicate în Firebase.':'Nu am putut încărca clasamentul. Verifică internetul și încearcă din nou.';
+  }
+}
+$('bBoard').addEventListener('click',boardOpen);
+$('bdBack').addEventListener('click',()=>show('menu'));
 
 /* ---------- panoul de administrare: doar contul Google trecut in regulile bazei de date poate citi ---------- */
 const cell=(tr,text)=>{const td=document.createElement('td'); td.textContent=text; tr.appendChild(td); return td;};
