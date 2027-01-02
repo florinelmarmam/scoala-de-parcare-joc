@@ -307,6 +307,8 @@ button.vcard:hover{border-color:var(--signal)}
 #bgList .bgTxt small{color:var(--ink-dim);font-size:13px}
 #bgList em{font-style:normal;font-weight:700;font-size:13px;white-space:nowrap;color:var(--ink-dim)}
 #bgList li.got em{color:var(--signal)}
+#bgList em{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2}
+#bgList em small{font-size:11px;font-weight:600}
 #wBadge,#ceBadge{border-color:var(--signal);color:var(--ink);font-weight:700}
 #bfGhost{align-self:flex-start}
 /* haturi in locul volanului, la vehiculele trase de animale */
@@ -471,6 +473,7 @@ button.vcard:hover{border-color:var(--signal)}
   <div class="card">
     <div class="eyebrow">Insigne · fiecare aduce bani o singură dată</div>
     <h2 id="bgTitle"></h2>
+    <p class="lead" id="bgSum" style="margin:0 0 10px"></p>
     <ul id="bgList"></ul>
     <div class="row"><button class="btn primary" id="bgOk">Închide</button></div>
   </div>
@@ -3757,7 +3760,10 @@ function renderHome(){
 function badgesOpen(){
   $('bgTitle').textContent=badgeCount()+' din '+BORDER.length+' insigne';
   $('bgList').innerHTML=BORDER.map(k=>{const b=BADGE[k], got=!!save.badges[k];
-    return '<li class="'+(got?'got':'')+'"><span class="bgMark" aria-hidden="true">'+(got?'✓':'')+'</span><span class="bgTxt"><strong>'+b.n+'</strong><small>'+b.d+'</small></span><em>'+(got?'primit':'+'+fmtLei(b.pay))+'</em></li>';}).join('');
+    return '<li class="'+(got?'got':'')+'"><span class="bgMark" aria-hidden="true">'+(got?'✓':'')+'</span><span class="bgTxt"><strong>'+b.n+'</strong><small>'+b.d+'</small></span><em>+'+fmtLei(b.pay)+(got?'<small>primit</small>':'')+'</em></li>';}).join('');
+  /* suma ramane afisata si la insignele primite; sub titlu, cat s-a strans din cat se poate */
+  const sum=f=>BORDER.filter(f).reduce((a,k)=>a+BADGE[k].pay,0);
+  $('bgSum').textContent='Ai primit '+fmtLei(sum(k=>save.badges[k]))+' din '+fmtLei(sum(()=>true))+'.';
   $('badges').hidden=false; $('bgOk').focus({preventScroll:true}); $('badges').querySelector('.card').scrollTop=0;
 }
 $('bBadges').addEventListener('click',badgesOpen);
