@@ -296,7 +296,7 @@ button.vcard:hover{border-color:var(--signal)}
 #aux #bHorn.on{background:var(--signal);color:#201800;border-color:var(--signal)}
 #hud.inside #aux,#hud.short #aux{left:calc(54% - 98px)}
 #badges{position:fixed;inset:0;z-index:25;background:rgba(12,15,18,.78);display:flex;align-items:center;justify-content:center;padding:16px}
-#badges[hidden],#bfGhost[hidden],#wBadge[hidden]{display:none}
+#badges[hidden],#bfGhost[hidden],#wBadge[hidden],#ceBadge[hidden]{display:none}
 #badges .card{width:100%;max-height:calc(100vh - 32px);overflow-y:auto}
 #bgList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 #bgList li{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;opacity:.72}
@@ -307,7 +307,7 @@ button.vcard:hover{border-color:var(--signal)}
 #bgList .bgTxt small{color:var(--ink-dim);font-size:13px}
 #bgList em{font-style:normal;font-weight:700;font-size:13px;white-space:nowrap;color:var(--ink-dim)}
 #bgList li.got em{color:var(--signal)}
-#wBadge{border-color:var(--signal);color:var(--ink);font-weight:700}
+#wBadge,#ceBadge{border-color:var(--signal);color:var(--ink);font-weight:700}
 #bfGhost{align-self:flex-start}
 /* haturi in locul volanului, la vehiculele trase de animale */
 #wheel #reinsSvg{display:none}
@@ -550,6 +550,7 @@ button.vcard:hover{border-color:var(--signal)}
     <div class="eyebrow" id="ceEyebrow">Provocare terminată</div>
     <h2 id="ceTitle"></h2>
     <dl class="stats" id="ceStats"></dl>
+    <div class="note" id="ceBadge" hidden></div>
     <div class="row"><button class="btn" id="ceList">Provocări</button><button class="btn primary" id="ceRetry">Din nou</button></div>
   </div>
 </div>
@@ -853,7 +854,23 @@ const BADGE={
   buyer:   {n:'Primul vehicul cumpărat',d:'Cumpără un vehicul din Magazin.',pay:200},
   fleet:   {n:'Flotă',d:'Ai cinci vehicule în garaj.',pay:800},
   tuner:   {n:'Primul upgrade',d:'Montează un upgrade pe un vehicul.',pay:200},
-  explorer:{n:'Explorator',d:'Parchează zece combinații în modul liber.',pay:500}
+  explorer:{n:'Explorator',d:'Parchează zece combinații în modul liber.',pay:500},
+  /* adaugate dupa etapa 8; cele de mai sus si sumele lor au ramas neschimbate */
+  rain:    {n:'Pe ploaie',d:'Reușește o lecție pe ploaie.',pay:200},
+  night:   {n:'Pe întuneric',d:'Reușește o lecție noaptea.',pay:300},
+  heavy:   {n:'Greutate mare',d:'Reușește o lecție cu un ansamblu mai lung de 20 de metri.',pay:500},
+  score1k: {n:'Ca la carte',d:'Ia cel puțin 1.050 de puncte la o lecție.',pay:500},
+  stars30: {n:'Colecționar de stele',d:'Strânge 30 de stele la lecții.',pay:800},
+  half:    {n:'Jumătate de școală',d:'Ia cel puțin o stea la jumătate dintre lecții.',pay:700},
+  grad:    {n:'Absolvent',d:'Ia cel puțin o stea la toate lecțiile.',pay:1000},
+  garage10:{n:'Parc auto',d:'Ai zece vehicule în garaj.',pay:1000},
+  fullkit: {n:'Echipat complet',d:'Montează toate upgrade-urile pe un vehicul.',pay:500},
+  cones:   {n:'Printre conuri',d:'Termină slalomul printre conuri fără niciun con lovit și fără nicio poartă ratată.',pay:300},
+  backsl:  {n:'Slalom pe dos',d:'Termină slalomul cu spatele fără niciun con lovit și fără nicio poartă ratată.',pay:800},
+  deliver3:{n:'Trei din trei',d:'Fă toate cele trei livrări la provocarea de livrări.',pay:300},
+  courier: {n:'Curier rapid',d:'Fă cele trei livrări sub timpul-țintă, fără nicio lovitură.',pay:500},
+  triple:  {n:'Toate probele',d:'Termină fiecare dintre cele trei provocări cel puțin o dată.',pay:600},
+  tester:  {n:'Pilot de încercare',d:'Termină provocări cu cinci vehicule diferite.',pay:600}
 };
 const BORDER=Object.keys(BADGE);
 const GHOST_KEY='scoala_parcare_fantome';   /* cea mai buna cursa a fiecarei lectii, doar pe dispozitiv */
@@ -925,12 +942,19 @@ function buyVehicle(vk){
 /* insignele castigate, dintr-o salvare sau din cont */
 function readBadges(src){save.badges={}; if(src&&typeof src==='object') for(const k in src) if(BADGE[k]&&src[k]) save.badges[k]=1;}
 /* Da insignele meritate si inca neprimite, cu banii lor; intoarce cheile celor noi.
-   ev = cursa de lectie abia incheiata: {valid, acc, stars, hits, weather, vk, mk}; fara ev se verifica doar cele care tin de progres. */
+   ev = cursa de lectie abia incheiata: {valid, acc, stars, hits, weather, night, vk, mk}, sau proba abia terminata:
+   {chal, pen, time, par, hits}; fara ev se verifica doar cele care tin de progres. */
 function badgeScan(ev){
   const got=[], give=k=>{if(!save.badges[k]){save.badges[k]=1; save.money+=BADGE[k].pay; got.push(k);}};
   if(ev&&ev.valid){
     give('first'); if(!ev.hits) give('clean'); if(ev.stars>=3) give('stars3'); if(ev.acc>=95) give('sharp'); if(ev.weather==='snow') give('snow');
     if(reinsOf(ev.vk)) give('animal'); if(ev.mk==='back'&&VEH[ev.vk].chain) give('trailer');
+    if(ev.weather==='rain') give('rain'); if(ev.night) give('night'); if(dims(VEH[ev.vk]).total>20) give('heavy');
+  }
+  if(ev&&ev.chal){
+    const cleanRun=!ev.pen;
+    if(ev.chal==='slalom'&&cleanRun) give('cones'); if(ev.chal==='back'&&cleanRun) give('backsl');
+    if(ev.chal==='deliver'){give('deliver3'); if(ev.time<=ev.par&&!ev.hits) give('courier');}
   }
   /* progresul facut inainte sa existe insignele conteaza si el */
   const st=Object.keys(save.lessons).map(k=>save.lessons[k].stars|0);
@@ -940,6 +964,15 @@ function badgeScan(ev){
   if(save.owned.length>=2) give('buyer'); if(save.owned.length>=5) give('fleet');
   if(Object.keys(save.ups).some(vk=>save.ups[vk].length)) give('tuner');
   if(Object.keys(save.free).length>=10) give('explorer');
+  const nSt=st.reduce((a,n)=>a+n,0), nDone=st.filter(n=>n>0).length;
+  if(Object.keys(save.lessons).some(k=>(save.lessons[k].best|0)>=1050)) give('score1k');
+  if(nSt>=30) give('stars30'); if(nDone>=Math.ceil(LESSON_COUNT/2)) give('half'); if(nDone>=LESSON_COUNT) give('grad');
+  if(save.owned.length>=10) give('garage10');
+  if(Object.keys(save.ups).some(vk=>UORDER.every(u=>save.ups[vk].includes(u)))) give('fullkit');
+  /* timpii salvati la provocari: cheia e proba@vehicul */
+  const ck=Object.keys(save.chal).map(k=>k.split('@'));
+  if(CORDER.every(c=>ck.some(p=>p[0]===c))) give('triple');
+  if(new Set(ck.map(p=>p[1])).size>=5) give('tester');
   if(got.length) persist();
   return got;
 }
@@ -2873,7 +2906,7 @@ function declareParked(){
   const key=L.lesson; save.money+=pay; let record=false;
   if(key){const res=lessonRes(key); record=valid&&score>res.best; save.lessons[key]={stars:Math.max(res.stars,stars),best:record?score:res.best};}
   if(valid&&key) ghostSave(key,score);
-  const newBadges=key?badgeScan({valid,acc,stars,hits:L.hits,weather:L.weather,vk:L.vk,mk:L.mk}):[];
+  const newBadges=key?badgeScan({valid,acc,stars,hits:L.hits,weather:L.weather,night:!!L.night,vk:L.vk,mk:L.mk}):[];
   $('wBadge').hidden=!newBadges.length; $('wBadge').textContent=badgeText(newBadges);
   persist();
   cloudSend({lesson:key,weather:L.weather,night:!!L.night,proc:L.proc?3-procMiss.length:null,valid,score,acc,time:Math.round(L.clock*10)/10,hits:L.hits,fines:L.fines,pay});
@@ -4552,7 +4585,9 @@ function chalFinish(){
   const t=Math.round(chalTime()*10)/10, key=chalKey(ch.ck,ch.vk), old=save.chal[key]||0, record=!old||t<old, pay=chalPay(ch.vk,ch.lay.par,t);
   save.money+=pay; if(record) save.chal[key]=t; persist();
   beep(660,0.15,'triangle'); setTimeout(()=>beep(880,0.15,'triangle'),140); setTimeout(()=>beep(1320,0.3,'triangle'),280);
-  ch.result={time:t,pay,record,old};
+  const nb=badgeScan({chal:ch.ck,pen:ch.pen,time:t,par:ch.lay.par,hits:L.hits});
+  $('ceBadge').hidden=!nb.length; $('ceBadge').textContent=badgeText(nb);
+  ch.result={time:t,pay,record,old,badges:nb};
   $('ceEyebrow').textContent=record&&old?'Provocare terminată · record nou':'Provocare terminată';
   $('ceTitle').textContent=CHAL[ch.ck].n+' · '+VEH[ch.vk].name;
   $('ceStats').innerHTML='<dt>Timp de mers</dt><dd>'+clockStr(L.clock)+'</dd>'
