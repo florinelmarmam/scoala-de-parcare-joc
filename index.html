@@ -4486,8 +4486,10 @@ function chalStatus(){
   else msg='Treci linia de sosire cu tot vehiculul.';
   return {msg,cls};
 }
-/* banii unei probe terminate: jumatate din castigul maxim al vehiculului la timpul-tinta sau mai bine, mai putin peste el */
-function chalPay(vk,par,time){return Math.round(VEH[vk].pay*0.5*Math.max(0.3,Math.min(1,par/time))/10)*10;}
+/* banii unei probe terminate. Suma intreaga e o treime din castigul maxim al vehiculului, rotunjita la 50 de lei; se primeste la
+   timpul-tinta sau mai bine. Peste tinta scade proportional, pana la 30% din ea, rotunjit la 10 lei. */
+const chalFull=vk=>Math.max(50,Math.round(VEH[vk].pay*0.33/50)*50);
+function chalPay(vk,par,time){return Math.round(chalFull(vk)*Math.max(0.3,Math.min(1,par/time))/10)*10;}
 function chalFinish(){
   const ch=L.chal; ch.done=true; L.done=true; chalZoneUi();
   const t=Math.round(chalTime()*10)/10, key=chalKey(ch.ck,ch.vk), old=save.chal[key]||0, record=!old||t<old, pay=chalPay(ch.vk,ch.lay.par,t);
