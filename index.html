@@ -430,7 +430,8 @@ button.vcard:hover{border-color:var(--signal)}
     <div class="field"><label for="frPlace">Loc</label><select id="frPlace"></select></div>
     <p class="msg" id="frFit"></p>
     <div id="frWeather" role="group" aria-label="Vremea" style="display:flex;gap:6px">
-      <button class="btn wx" data-w="clear">Senin</button><button class="btn wx" data-w="rain">Ploaie</button><button class="btn wx" data-w="snow">Zăpadă</button></div>
+      <button class="btn wx" data-w="clear">Senin</button><button class="btn wx" data-w="rain">Ploaie</button><button class="btn wx" data-w="snow">Zăpadă</button>
+      <button class="btn wx" id="frNight" aria-pressed="false" aria-label="Zi sau noapte" style="margin-left:auto">Zi</button></div>
     <div class="fuelbox">
       <div class="fuelhead"><strong id="frFuelName">Combustibil</strong><span id="frFuelTxt"></span></div>
       <div class="gauge" id="frGauge" role="meter" aria-valuemin="0" aria-valuemax="100"><i></i></div>
@@ -497,6 +498,7 @@ button.vcard:hover{border-color:var(--signal)}
     <h2 id="bfTitle"></h2>
     <div id="bfWeather" role="group" aria-label="Vremea" style="display:flex;gap:6px">
       <button class="btn wx" data-w="clear">Senin</button><button class="btn wx" data-w="rain">Ploaie</button><button class="btn wx" data-w="snow">Zăpadă</button>
+      <button class="btn wx" id="bfNight" aria-pressed="false" aria-label="Zi sau noapte" style="margin-left:auto">Zi</button>
     </div>
     <p id="bfWxNote" style="font-size:13px;line-height:1.3"></p>
     <button class="btn small" id="bfGhost" aria-pressed="false" hidden></button>
@@ -1195,8 +1197,28 @@ try{const w=localStorage.getItem('scoala_parcare_vreme'); if(WEATHER[w]) weather
 for(const k in WEATHER){const c=document.createElement('canvas'); c.width=4; c.height=256; const g=c.getContext('2d'), sk=WEATHER[k].sky;
   const gr=g.createLinearGradient(0,0,0,256); gr.addColorStop(0,sk[0]); gr.addColorStop(0.55,sk[1]); gr.addColorStop(1,sk[2]);
   g.fillStyle=gr; g.fillRect(0,0,4,256); WEATHER[k].skyTex=new THREE.CanvasTexture(c);}
+/* ---------- noaptea: se alege separat de vreme si se combina cu ea ----------
+   Materialele sunt Lambert (lumina se calculeaza pe varfuri), deci un reflector adevarat nu s-ar vedea pe sol, care e facut din
+   dreptunghiuri mari. De aceea petele de lumina ale farurilor si ale stalpilor sunt discuri aditive asezate pe sol, iar un singur
+   punct de lumina, purtat de vehicul, lumineaza obiectele din jur. */
+const NIGHT={sky:['#04070d','#0a1322','#14213a'], fog:0x0a111c, sun:0.3, hemi:0.34, par:1.1, pay:1.1};
+let night=false;
+try{night=localStorage.getItem('scoala_parcare_noapte')==='1';}catch(e){}
+function setNight(on){night=!!on; try{localStorage.setItem('scoala_parcare_noapte',night?'1':'0');}catch(e){}}
+{const c=document.createElement('canvas'); c.width=4; c.height=256; const g=c.getContext('2d'), gr=g.createLinearGradient(0,0,0,256);
+  gr.addColorStop(0,NIGHT.sky[0]); gr.addColorStop(0.55,NIGHT.sky[1]); gr.addColorStop(1,NIGHT.sky[2]); g.fillStyle=gr; g.fillRect(0,0,4,256); NIGHT.skyTex=new THREE.CanvasTexture(c);}
+/* pata de lumina: disc cu marginea stinsa treptat */
+const GLOW_TEX=(()=>{const c=document.createElement('canvas'); c.width=c.height=64; const g=c.getContext('2d'), gr=g.createRadialGradient(32,32,0,32,32,32);
+  gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(0.45,'rgba(255,255,255,0.55)'); gr.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=gr; g.fillRect(0,0,64,64); return new THREE.CanvasTexture(c);})();
+const GLOW_GEO=new THREE.CircleGeometry(1,24);
+function glow(parent,x,z,rx,rz,color,opacity,y){
+  const m=new THREE.Mesh(GLOW_GEO,new THREE.MeshBasicMaterial({map:GLOW_TEX,color,transparent:true,opacity,blending:THREE.AdditiveBlending,depthWrite:false,fog:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}));
+  m.rotation.x=-Math.PI/2; m.scale.set(rx,rz,1); m.position.set(x,y||0.06,z); m.renderOrder=3; m.userData.after0=true; parent.add(m); return m;
+}
 function applyWeather(){
-  const w=WEATHER[weather]; scene.background=w.skyTex; scene.fog.color.setHex(w.fog[0]); scene.fog.near=w.fog[1]; scene.fog.far=w.fog[2];
+  const w=WEATHER[weather]; scene.fog.near=w.fog[1]; scene.fog.far=w.fog[2];
+  if(night){scene.background=NIGHT.skyTex; scene.fog.color.setHex(NIGHT.fog); sun.intensity=NIGHT.sun; hemi.intensity=NIGHT.hemi; sun.color.setHex(0x9db4d8); return;}
+  scene.background=w.skyTex; scene.fog.color.setHex(w.fog[0]);
   sun.intensity=w.sun; hemi.intensity=w.hemi; sun.color.setHex(weather==='clear'?0xffe6bd:0xe8eef4);
 }
 applyWeather();
@@ -1968,7 +1990,7 @@ function buildLevel(vk,pk,mk,free){
     const m=new THREE.Mesh(new THREE.ConeGeometry(38+R()*30,h,6),mat(snowy?0xe3eaee:(R()<0.5?0x4b7a4a:0x5a8a55))); m.position.set(Math.cos(a)*r,h/2-1,Math.sin(a)*r); world.add(m);
   }
   const clouds=[];
-  { const cm=new THREE.MeshBasicMaterial({color:weather==='clear'?0xffffff:weather==='rain'?0x6f7a84:0xcfd6dc,fog:false,transparent:true,opacity:0.9});
+  { const cm=new THREE.MeshBasicMaterial({color:night?0x1a2332:weather==='clear'?0xffffff:weather==='rain'?0x6f7a84:0xcfd6dc,fog:false,transparent:true,opacity:0.9});
     for(let i=0;i<(weather==='clear'?9:16);i++){
       const g=new THREE.Group(), n=3+Math.floor(R()*3);
       for(let k=0;k<n;k++){const b=new THREE.Mesh(new THREE.IcosahedronGeometry(7+R()*6,0),cm); b.scale.y=0.45; b.position.set(k*8+R()*3,R()*2,R()*6); g.add(b);}
@@ -2073,11 +2095,35 @@ function buildLevel(vk,pk,mk,free){
   const sparks=[]; const sg=new THREE.BoxGeometry(0.12,0.12,0.12), sm=new THREE.MeshBasicMaterial({color:0xffd24a});
   for(let i=0;i<24;i++){const m=new THREE.Mesh(sg,sm); m.visible=false; world.add(m); sparks.push({m,vx:0,vy:0,vz:0,life:0});}
 
+  /* noaptea: stalpi de iluminat pe ambele parti ale drumului (in afara carosabilului, deci nu sunt obstacole) si luminile vehiculului */
+  const nightFx={lamps:[],beam:null,rev:null,lantern:null,light:null};
+  if(night){
+    const step=Math.max(14,Math.min(22,G*1.5)), poleM=mat(0x3a4048), headM=new THREE.MeshBasicMaterial({color:0xffe9a8,fog:false});
+    const pole=(x,z,sg)=>{
+      const g=new THREE.Group(); g.userData.after0=true; g.position.set(x,0,z);
+      const p=new THREE.Mesh(new THREE.BoxGeometry(0.16,6.2,0.16),poleM); p.position.y=3.1; g.add(p);
+      const a=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.1,1.6),poleM); a.position.set(0,6.15,sg*0.75); g.add(a);
+      const h=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.14,0.3),headM); h.position.set(0,6.05,sg*1.45); g.add(h);
+      world.add(g); glow(world,x,z+sg*3.2,8.5,8.5,0xffd9a0,0.38); nightFx.lamps.push(g);
+    };
+    for(let x=xmin+6,i=0;x<xmax-4;x+=step,i++){ pole(x,-W-1.1,1); if(i%2===0&&!lake) pole(x+step/2,far+1.3,-1); }
+    if(!V.animal){
+      const x1=V.len-V.rear, bm=glow(lead.group,x1+6.2,0,7.5,Math.max(3.6,V.w*1.7),0xfff1cf,0.55,0.07); nightFx.beam=bm;
+      const lastG=chainG.length?chainG[chainG.length-1]:lead.group, rx=C.length?C[C.length-1].box[0]:-V.rear;
+      nightFx.rev=glow(lastG,rx-2.6,0,3.2,Math.max(2.4,(C.length?C[C.length-1].w:V.w)*1.2),0xffffff,0.4,0.07); nightFx.rev.visible=false;
+      const pl=new THREE.PointLight(0xfff1cf,0.85,26,1.6); pl.position.set(x1+2.5,2.2,0); lead.group.add(pl); nightFx.light=pl;
+    }else if(reinsOf(vk)){
+      /* felinar la atelaje: o pata mica in jurul caprei */
+      nightFx.lantern=glow(lead.group,0.5,0,4.2,4.2,0xffc978,0.5,0.07);
+      const lb=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.22,0.16),new THREE.MeshBasicMaterial({color:0xffd27a,fog:false})); lb.position.set(0.9,1.7,V.w/2+0.05); lb.userData.after0=true; lead.group.add(lb);
+      const pl=new THREE.PointLight(0xffc978,0.6,14,1.6); pl.position.set(0.9,1.9,0); lead.group.add(pl); nightFx.light=pl;
+    }
+  }
   const st=straightState(V,startFrontX-d.front,startZ,0);
   fxReset();
-  L={vk,pk,mk,lesson:null,free:!!free,V,d,W,P,WX,weather,blinkMat,startZ,precip,actors,clouds,puddles,splashes,far:farPark,farEdge:far,splAcc:0,dusty:rural||lotFloor==='gravel'||snowy,obstacles,target,needTh,lead,chainG,lamps,dots,sparks,fillMat,tMat,arrow,
+  L={vk,pk,mk,lesson:null,free:!!free,V,d,W,P,WX,weather,night,nightFx,blinkMat,startZ,precip,actors,clouds,puddles,splashes,far:farPark,farEdge:far,splAcc:0,dusty:rural||lotFloor==='gravel'||snowy,obstacles,target,needTh,lead,chainG,lamps,dots,sparks,fillMat,tMat,arrow,
      s:st, v:0, steer:0, gear:1, hits:0, fines:0, time:0, clock:0,
-     par:Math.round((20+d.total*2+(mk==='front'?0:10)+(C.length&&mk!=='front'?25:0)+(P.k==='garage'||P.k==='gate'?6:0))*WX.par), cool:0, odo:0, s0:copyState(st), hb:!V.animal, sig:0, sigArm:false, sigRt:-9, sigRtOdo:-1e9, blinkOn:false,
+     par:Math.round((20+d.total*2+(mk==='front'?0:10)+(C.length&&mk!=='front'?25:0)+(P.k==='garage'||P.k==='gate'?6:0))*WX.par*(night?NIGHT.par:1)), cool:0, odo:0, s0:copyState(st), hb:!V.animal, sig:0, sigArm:false, sigRt:-9, sigRtOdo:-1e9, blinkOn:false,
      proc:V.animal?null:{start:null,turn:null,end:null}, rec:[], recT:0, events:[], maxFold:0, done:false, shake:0, legPhase:0,
      cam:{x:st.x,z:st.z,h:30}, xmin,xmax};
   L.team={horses:[],dogs:[],person:lead.group.userData.person||null};
@@ -2302,6 +2348,8 @@ function syncMeshes(){
   const braking=inp.brake||((inp.gas||inp.up||inp.down)&&L.v*L.gear<-0.05);
   for(const m of L.lamps.brake) m.material.color.setHex(braking?0xff3a26:0x5a0f0a);
   for(const m of L.lamps.rev) m.material.color.setHex(L.gear<0?0xffffff:0x5c6066);
+  /* noaptea: pozitiile din spate stau aprinse, iar la mersul inapoi se vede pata luminilor de mers inapoi */
+  if(L.night){ if(!braking) for(const m of L.lamps.brake) m.material.color.setHex(0xb01c12); if(L.nightFx.rev) L.nightFx.rev.visible=L.gear<0; }
   /* cu rezervorul gol, in modul liber, clipesc ambele semnalizatoare (avarie) */
   const haz=!!L.free&&fuelOf(L.vk)<=0&&!L.V.animal, bl=(L.sig!==0||haz)&&(L.time*2.6)%1<0.5;
   if(bl!==L.blinkOn){L.blinkOn=bl; if(L.sig&&screenName==='game') beep(bl?1100:800,0.02,'square',0.025);}
@@ -2748,7 +2796,8 @@ function declareParked(){
   const score=Math.max(0,ptAcc+ptTime+ptClean+ptBonus+ptProc);
   L.result={valid,score,acc,inside,total,off,flipped,tolA,lat,over};
   const stars=!valid?0: score>=800?3: score>=550?2:1;
-  const pay=Math.round(V.pay*score/1000/10)*10;
+  /* noaptea, la lectii, castigul e cu 10% mai mare */
+  const pay=Math.round(V.pay*score/1000*(L.night&&L.lesson?NIGHT.pay:1)/10)*10;
   /* banii se castiga la orice cursa; stelele si recordul se tin pe lectie */
   const key=L.lesson; save.money+=pay; let record=false;
   if(key){const res=lessonRes(key); record=valid&&score>res.best; save.lessons[key]={stars:Math.max(res.stars,stars),best:record?score:res.best};}
@@ -2756,11 +2805,11 @@ function declareParked(){
   const newBadges=key?badgeScan({valid,acc,stars,hits:L.hits,weather:L.weather,vk:L.vk,mk:L.mk}):[];
   $('wBadge').hidden=!newBadges.length; $('wBadge').textContent=badgeText(newBadges);
   persist();
-  cloudSend({lesson:key,weather:L.weather,proc:L.proc?3-procMiss.length:null,valid,score,acc,time:Math.round(L.clock*10)/10,hits:L.hits,fines:L.fines,pay});
+  cloudSend({lesson:key,weather:L.weather,night:!!L.night,proc:L.proc?3-procMiss.length:null,valid,score,acc,time:Math.round(L.clock*10)/10,hits:L.hits,fines:L.fines,pay});
   if(valid){beep(660,0.15,'triangle'); setTimeout(()=>beep(880,0.15,'triangle'),140); setTimeout(()=>beep(1320,0.3,'triangle'),280);}
   else beep(160,0.4,'sawtooth',0.15);
   $('wEyebrow').textContent=valid?(record?'Parcat · record nou':'Parcat'):'Parcare nereușită';
-  $('wTitle').textContent=V.name+' · '+L.P.s.toLowerCase()+', '+MAN[L.mk].name.toLowerCase()+(L.weather!=='clear'?' · '+WEATHER[L.weather].name.toLowerCase():'');
+  $('wTitle').textContent=V.name+' · '+L.P.s.toLowerCase()+', '+MAN[L.mk].name.toLowerCase()+(L.weather!=='clear'?' · '+WEATHER[L.weather].name.toLowerCase():'')+(L.night?' · noapte':'');
   $('wStars').innerHTML=starsHtml(stars);
   $('wStats').innerHTML='<dt>Precizie ('+(valid?acc+'%':'nevalidată')+')</dt><dd>'+ptAcc+' / 500</dd>'
     +'<dt>Timp ('+clockStr(L.clock)+'.'+Math.floor(L.clock*10%10)+', țintă '+clockStr(L.par)+')</dt><dd>'+ptTime+' / 300</dd>'
@@ -3757,7 +3806,8 @@ function renderFree(){
     :longer?'Vehiculul are '+m(d.total)+', locul '+m(P.slot[0])+': nu încape între mașinile parcate.'
     :wider?'Locul are '+m(P.slot[1])+' lățime, vehiculul '+m(d.maxW)+': e foarte strâmt.':'');
   if(freePlaces().length>ps.length) $('frFit').textContent+=' Avionul e prea lat pentru drumurile înguste: îți arăt doar locurile unde încape.';
-  for(const b of $('frWeather').children){const on=b.dataset.w===weather; b.classList.toggle('primary',on); b.setAttribute('aria-pressed',on); b.disabled=snowOnly&&!on;}
+  nightUi();
+  for(const b of $('frWeather').querySelectorAll('[data-w]')){const on=b.dataset.w===weather; b.classList.toggle('primary',on); b.setAttribute('aria-pressed',on); b.disabled=snowOnly&&!on;}
   const pct=fuelPct(vk), cost=refuelCost(vk), full=fuelCap(vk)-fuelOf(vk)<=1e-9, mins=Math.round(FUEL_SECONDS*fuelOf(vk)/(hasUp(vk,'eco')?0.75:1)/60);
   $('frFuelName').textContent=fuelWord(vk)+': '+pct+'%';
   $('frFuelTxt').textContent=fuelOf(vk)<=0?'gol: mergi doar la viteză de pas':'ajunge pentru circa '+mins+(mins===1?' minut':' minute')+' de mers';
@@ -3780,11 +3830,11 @@ function renderFree(){
   }
   $('frCombHint').hidden=done.length>0;
   /* scena aleasa se vede in spatele ecranului */
-  if(!L||!L.free||L.vk!==vk||L.pk!==pk||L.weather!==weather||L.time>0) buildFree(vk,pk);
+  if(!L||!L.free||L.vk!==vk||L.pk!==pk||L.weather!==weather||L.night!==night||L.time>0) buildFree(vk,pk);
 }
 $('frVeh').addEventListener('change',e=>{freeSel.v=e.target.value; freeSel.p=null; renderFree();});
 $('frPlace').addEventListener('change',e=>{freeSel.p=e.target.value; renderFree();});
-for(const b of $('frWeather').children) b.addEventListener('click',()=>{
+for(const b of $('frWeather').querySelectorAll('[data-w]')) b.addEventListener('click',()=>{
   weather=b.dataset.w; try{localStorage.setItem('scoala_parcare_vreme',weather);}catch(e){}
   renderFree();
 });
@@ -3879,10 +3929,16 @@ fsLabel();
 const WX_NOTE={clear:'Asfalt uscat: frânare normală.',rain:'Asfalt ud: frânezi cu circa 50% mai lung. Țintă de timp +10%.',snow:'Zăpadă: frânezi de aproape 3 ori mai lung, pleci mai greu. Țintă de timp +25%.'};
 function weatherUi(){
   const snowOnly=!!pending&&wxFor(LESSON_BY[pending].v);
-  for(const b of $('bfWeather').children){const on=b.dataset.w===weather; b.classList.toggle('primary',on); b.setAttribute('aria-pressed',on); b.disabled=snowOnly&&!on;}
-  $('bfWxNote').textContent=(snowOnly?'Sania merge doar pe zăpadă. ':'')+WX_NOTE[weather];
+  for(const b of $('bfWeather').querySelectorAll('[data-w]')){const on=b.dataset.w===weather; b.classList.toggle('primary',on); b.setAttribute('aria-pressed',on); b.disabled=snowOnly&&!on;}
+  $('bfWxNote').textContent=(snowOnly?'Sania merge doar pe zăpadă. ':'')+WX_NOTE[weather]+(night?' '+NIGHT_NOTE:'');
+  nightUi();
 }
-for(const b of $('bfWeather').children) b.addEventListener('click',()=>{
+/* butonul zi/noapte, acelasi in instructaj si in modul liber */
+const NIGHT_NOTE='Noapte: vezi bine doar ce luminează farurile și stâlpii. Țintă de timp +10%, câștig +10%.';
+function nightUi(){for(const id of ['bfNight','frNight']){const b=$(id); b.textContent=night?'Noapte':'Zi'; b.setAttribute('aria-pressed',night); b.classList.toggle('primary',night);}}
+$('bfNight').addEventListener('click',()=>{setNight(!night); weatherUi(); if(pending) buildLesson(pending);});
+$('frNight').addEventListener('click',()=>{setNight(!night); renderFree();});
+for(const b of $('bfWeather').querySelectorAll('[data-w]')) b.addEventListener('click',()=>{
   weather=b.dataset.w; try{localStorage.setItem('scoala_parcare_vreme',weather);}catch(e){}
   weatherUi(); if(pending) buildLesson(pending);
 });
