@@ -314,6 +314,15 @@ button.vcard:hover{border-color:var(--signal)}
 #wheel.reins #wheelSvg{display:none}
 #wheel.reins #reinsSvg{display:block}
 #wheel.reins{cursor:ns-resize}
+
+/* provocari */
+.chcard{display:flex;flex-direction:column;gap:8px;background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--signal);border-radius:12px;padding:14px 16px}
+.chcard h3{font-family:var(--font-display);font-size:24px;line-height:1.05;text-transform:uppercase;margin:0}
+.chcard p{margin:0;font-size:14px;line-height:1.35;color:var(--ink-dim)}
+.chcard p.chnote{color:var(--ink)}
+.chcard select{font:inherit;color:var(--ink);background:var(--asphalt);border:1px solid var(--line);border-radius:10px;padding:11px 10px;font-size:16px;width:100%}
+.chcard select:focus-visible{outline:3px solid var(--signal);outline-offset:1px}
+.chcard .btn{flex:0 0 auto}
 </style>
 </head>
 <body>
@@ -383,6 +392,7 @@ button.vcard:hover{border-color:var(--signal)}
     <nav class="home" aria-label="Meniu principal">
       <button class="entry" id="hLearn"><strong>Învățare</strong><span id="hLearnSub"></span></button>
       <button class="entry" id="hFree"><strong>Mod liber</strong><span id="hFreeSub"></span></button>
+      <button class="entry" id="hChal"><strong>Provocări</strong><span id="hChalSub"></span></button>
       <button class="entry" id="hShop"><strong>Magazin</strong><span id="hShopSub"></span></button>
     </nav>
     <div class="acct" id="acct" hidden><span id="acctTxt"></span>
@@ -519,6 +529,25 @@ button.vcard:hover{border-color:var(--signal)}
     <div class="opts" id="qzOpts"></div>
     <p id="qzFb"></p>
     <div class="row"><button class="btn primary" id="qzNext" disabled>Continuă</button></div>
+  </div>
+</div>
+
+<div class="screen" id="chal">
+  <div class="wrap">
+    <div class="brand"><h1>Provocări</h1>
+      <div class="brandside"><span class="purse">0 lei</span><button class="btn small" id="chBack">Înapoi</button></div></div>
+    <p class="lead">Probe scurte contra cronometru, cu orice vehicul potrivit din garajul tău. Nu se parchează. Fiecare probă terminată aduce bani; sub timpul-țintă primești suma întreagă.</p>
+    <p class="lead" id="chWx" style="font-size:13px"></p>
+    <div id="chList" style="display:flex;flex-direction:column;gap:10px"></div>
+  </div>
+</div>
+
+<div class="screen" id="chalEnd">
+  <div class="card">
+    <div class="eyebrow" id="ceEyebrow">Provocare terminată</div>
+    <h2 id="ceTitle"></h2>
+    <dl class="stats" id="ceStats"></dl>
+    <div class="row"><button class="btn" id="ceList">Provocări</button><button class="btn primary" id="ceRetry">Din nou</button></div>
   </div>
 </div>
 
@@ -825,12 +854,22 @@ function readFree(src){
   save.free={}; if(!src||typeof src!=='object') return;
   for(const k in src){const p=k.split('@'); if(p.length===2&&VEH[p[0]]&&LOC[p[1]]&&src[k]) save.free[k]={acc:Math.max(0,Math.min(100,src[k].acc|0))};}
 }
+/* PROVOCARI: probe scurte contra cronometru. dir -1 = se merge cu spatele. need = ce i se spune jucatorului fara vehicul potrivit. */
+const CHAL={
+  slalom:{n:'Slalom printre conuri',d:'Ocolește conurile alternativ, prin stânga și prin dreapta, și treci linia de sosire. Con lovit: +3 secunde. Poartă ratată: +5 secunde.',dir:1,need:''},
+  back:  {n:'Slalom cu spatele, cu remorca',d:'Același slalom, dar cu spatele și cu remorca în față. Trei conuri, mai rare. Con lovit: +3 secunde. Poartă ratată: +5 secunde.',dir:-1,need:'Îți trebuie un vehicul cu o remorcă, dintre cele care învață parcarea cu spatele: camion cu semiremorcă, camion cu remorcă, căruță, rulotă sau mașină cu barcă.'},
+  deliver:{n:'Trei livrări contra cronometru',d:'Oprește cu tot vehiculul în fiecare dintre cele trei dreptunghiuri verzi, pe rând. Timpul curge de la plecare până la a treia oprire.',dir:1,need:''}
+};
+const CORDER=['slalom','back','deliver'];
+const chalKey=(ck,vk)=>ck+'@'+vk;
+/* cele mai bune timpuri, dintr-o salvare sau din cont: doar probe si vehicule cunoscute, timpi pozitivi */
+function readChal(src){save.chal={}; if(src&&typeof src==='object') for(const k in src){const p=k.split('@'); if(p.length===2&&CHAL[p[0]]&&VEH[p[1]]&&typeof src[k]==='number'&&src[k]>0) save.chal[k]=src[k];}}
 /* Format 2, de la zero: {v:2, money, lessons:{idLectie:{stars, best}}, owned:[vehicule cumparate], admin,
    ups:{vehicul:[upgrade-uri]}, fuel:{vehicul:cat mai are in rezervor}, free:{'vehicul@loc':{acc}}}.
    ups, fuel si free au aparut in etapa 3.
    Salvarile din formatul 1 (scoala_parcare_v1) nu se citesc. owned si admin au aparut in etapa 2: o salvare fara ele ramane buna. */
 const SAVE_KEY='scoala_parcare_v2';
-let save={v:2,money:0,lessons:{},owned:[],admin:false,ups:{},fuel:{},free:{},gift:false,badges:{}};
+let save={v:2,money:0,lessons:{},owned:[],admin:false,ups:{},fuel:{},free:{},gift:false,badges:{},chal:{}};
 try{const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');
   if(s&&typeof s==='object'&&s.v===2){save.money=s.money|0;
     if(s.lessons&&typeof s.lessons==='object') for(const id in s.lessons){const r=s.lessons[id]; if(LESSON_BY[id]&&r) save.lessons[id]={stars:r.stars|0,best:r.best|0};}
@@ -838,14 +877,14 @@ try{const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');
     save.admin=s.admin===true;
     if(s.ups&&typeof s.ups==='object') for(const vk in s.ups) if(VEH[vk]&&Array.isArray(s.ups[vk])) save.ups[vk]=s.ups[vk].filter((u,i,a)=>typeof u==='string'&&a.indexOf(u)===i);
     if(s.fuel&&typeof s.fuel==='object') for(const vk in s.fuel) if(VEH[vk]&&typeof s.fuel[vk]==='number'&&s.fuel[vk]>=0) save.fuel[vk]=s.fuel[vk];
-    readFree(s.free); save.gift=s.gift===true; readBadges(s.badges);}}catch(e){}
+    readFree(s.free); save.gift=s.gift===true; readBadges(s.badges); readChal(s.chal);}}catch(e){}
 /* rezultatul salvat al unei lectii: stele (0-3) si cel mai bun punctaj */
 function lessonRes(id){return save.lessons[id]||{stars:0,best:0};}
 /* onPersist: daca jucatorul e conectat, 13-cloud.js trimite de aici progresul si in cont */
 let onPersist=null;
 function persist(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));}catch(e){} if(onPersist) onPersist();}
 /* goleste progresul de pe dispozitiv (la iesirea din cont: progresul ramane in cont) */
-function resetSave(){save.money=0; save.lessons={}; save.owned=[]; save.ups={}; save.fuel={}; save.free={}; save.gift=false; save.badges={}; save.admin=false; try{localStorage.removeItem(GHOST_KEY);}catch(e){} try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));}catch(e){}}
+function resetSave(){save.money=0; save.lessons={}; save.owned=[]; save.ups={}; save.fuel={}; save.free={}; save.gift=false; save.badges={}; save.chal={}; save.admin=false; try{localStorage.removeItem(GHOST_KEY);}catch(e){} try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));}catch(e){}}
 const fmtLei=n=>n.toLocaleString('ro-RO')+' lei';
 
 /* =====================================================================
@@ -965,6 +1004,20 @@ function comboDone(vk,pk,acc){
 
 /* locurile in care poate merge jucatorul in modul liber: cele aduse de vehiculele pe care le are */
 function freePlaces(){const out=[]; for(const l of LESSONS) if(owns(l.v)&&!out.includes(l.p)) out.push(l.p); return out;}
+/* drumul pe care se joaca provocarile cu un vehicul: un loc perpendicular pe drum, cu drum destul de lat pentru slalom;
+   se prefera locurile lectiilor vehiculului, altfel cel mai ingust drum care ajunge */
+function chalPlace(vk){
+  const V=VEH[vk], need=2*dims(V).maxW+5, ok=pk=>{const P=LOC[pk]; return P.k!=='kerb'&&P.deco!=='lake'&&P.road>=need;};
+  for(const l of lessonsOf(vk)) if(ok(l.p)) return l.p;
+  let best=null; for(const pk in LOC) if(ok(pk)&&(!best||LOC[pk].road<LOC[best].road)) best=pk;
+  return best;
+}
+/* vehiculele din garaj cu care se poate juca o proba. Cele foarte late (avionul) nu au loc printre conuri. Slalomul cu spatele e
+   pentru vehiculele cu o singura remorca ce invata parcarea cu spatele. */
+function chalVehicles(ck){
+  return VORDER.filter(vk=>{const V=VEH[vk]; if(!owns(vk)||dims(V).maxW>4||!chalPlace(vk)) return false;
+    return ck!=='back'||(chainOf(V).length===1&&!!lessonOf(vk,'back'));});
+}
 /* manevra pentru care e gandit un loc */
 const placeMan=pk=>(LESSONS.find(l=>l.p===pk)||{m:'front'}).m;
 
@@ -1701,7 +1754,7 @@ function flat(w,d,color,x,z,y,opts){
 /* Un vehicul "doar pe zapada" (sania) impune zapada; vremea aleasa de jucator se tine minte si revine la alt vehicul. */
 let wxBack=null;
 function wxFor(vk){ if(VEH[vk].snow){ if(weather!=='snow'){wxBack=weather; weather='snow';} } else if(wxBack){weather=wxBack; wxBack=null;} return !!VEH[vk].snow; }
-function buildLevel(vk,pk,mk,free){
+function buildLevel(vk,pk,mk,free,ext){
   scene.remove(world); world=new THREE.Group(); scene.add(world);
   wxFor(vk);
   applyWeather(); const WX=WEATHER[weather], snowy=weather==='snow';
@@ -1712,7 +1765,8 @@ function buildLevel(vk,pk,mk,free){
   const pcol=()=>PARKED_COLORS[Math.floor(R()*PARKED_COLORS.length)];
   /* scena se intinde cat cere locul; un vehicul mai lung decat cel pentru care e gandit locul o prelungeste in spatele pornirii */
   const startFrontX=-(d.total*1.4+7);
-  const xmin=Math.min(-(G*1.4+7)-G-7,startFrontX-d.total-7), xmax=G*2.2+15;
+  /* ext: cu cat se prelungeste scena in fata (provocarile au nevoie de drum lung) */
+  const xmin=Math.min(-(G*1.4+7)-G-7,startFrontX-d.total-7), xmax=G*2.2+15+(ext||0);
   let target, needTh, depth, startZ, sw=0, lotFloor='asphalt';
   const WHITE=0xe9edf0;
 
@@ -2129,6 +2183,7 @@ function buildLevel(vk,pk,mk,free){
   L.team={horses:[],dogs:[],person:lead.group.userData.person||null};
   for(const g of [lead.group].concat(chainG)){ if(g.userData.horses) L.team.horses.push(...g.userData.horses); if(g.userData.dogs) L.team.dogs.push(...g.userData.dogs); }
   L.beacons=lead.group.userData.beacons||null;
+  L.tg=tg; L.chal=null;
   syncMeshes(); snapCamera();
 }
 /* scena unei lectii din LESSONS */
@@ -2382,11 +2437,13 @@ function syncMeshes(){
    ===================================================================== */
 function camGoal(){
   const s=L.s, d=L.d, vcx=s.x+Math.cos(s.th)*(d.front-d.back)/2, vcz=s.z+Math.sin(s.th)*(d.front-d.back)/2;
-  let dx=L.target.cx-vcx, dz=L.target.cz-vcz; const dist=Math.hypot(dx,dz), lim=d.total*1.6+8;
+  /* in provocari camera priveste spre urmatorul con sau spre urmatoarea zona, nu spre locul de parcare */
+  const T=L.chal?L.chal.camT:L.target;
+  let dx=T.cx-vcx, dz=T.cz-vcz; const dist=Math.hypot(dx,dz), lim=d.total*1.6+8;
   if(dist>lim){dx*=lim/dist; dz*=lim/dist;}
   const asp=camera.aspect, tanV=Math.tan(camera.fov*DEG/2);
   /* pe latime (z) incadreaza si vehiculul, si locul intreg, ca la ansamblurile lungi sa se vada capatul locului */
-  const tzh=L.target.ang?L.target.hx:L.target.hz; let z0=L.target.cz-tzh-1, z1=L.target.cz+tzh+1.5;
+  const tzh=T.ang?T.hx:T.hz; let z0=T.cz-tzh-1, z1=T.cz+tzh+1.5;
   let v0=Infinity, v1=-Infinity;
   for(const pt of partsOf(L.V,s)) for(const c of corners(pt)){if(c[1]-2<z0) z0=c[1]-2; if(c[1]+2>z1) z1=c[1]+2; if(c[1]<v0) v0=c[1]; if(c[1]>v1) v1=c[1];}
   const needV=Math.abs(dx)/2+d.total*0.75+5.5, needH=Math.max((z1-z0)/2, Math.min(d.total*0.55+3,14));
@@ -2504,8 +2561,8 @@ function toggleCam(){
 function toggleGuide(){guideOn=!guideOn; $('bGuide').classList.toggle('active',guideOn);}
 $('bCam').addEventListener('click',toggleCam);
 $('bGuide').addEventListener('click',toggleGuide);
-$('bRetry').addEventListener('click',()=>{ if(L.free) startFree(); else startLevel(L.lesson); });
-$('bMenu').addEventListener('click',()=>show(L&&L.free?'free':'learn'));
+$('bRetry').addEventListener('click',()=>{ if(L.chal) startChal(L.chal.ck,L.chal.vk); else if(L.free) startFree(); else startLevel(L.lesson); });
+$('bMenu').addEventListener('click',()=>show(L&&L.chal?'chal':L&&L.free?'free':'learn'));
 
 /* sunet minimal */
 let actx=null;
@@ -2615,6 +2672,7 @@ function update(dt){
       if(L.rec.length>6000) L.rec=L.rec.filter((_,i)=>i%2===0);}
   }
   L.legPhase+=L.v*dt*4.2;
+  if(L.chal) chalUpdate(dt);
   syncMeshes(); if(L.ghost) ghostUpdate();
   fxUpdate(dt);
   /* scantei */
@@ -2630,7 +2688,7 @@ function update(dt){
   /* HUD */
   $('money').textContent=fmtLei(save.money);
   $('speed').textContent=Math.round(Math.abs(L.v)*3.6)+' km/h';
-  $('clock').textContent=L.free?(L.V.animal?fuelWord(L.vk).toLowerCase()+' ':'rezervor ')+fuelPct(L.vk)+'%':clockStr(L.clock)+' / țintă '+clockStr(L.par);
+  $('clock').textContent=L.chal?chalTime().toFixed(1).replace('.',',')+' s / țintă '+L.par+' s':L.free?(L.V.animal?fuelWord(L.vk).toLowerCase()+' ':'rezervor ')+fuelPct(L.vk)+'%':clockStr(L.clock)+' / țintă '+clockStr(L.par);
   wheelEl.setAttribute('aria-valuenow',Math.round(L.steer/smax*100));
 }
 let kbUsed=false;
@@ -2677,6 +2735,7 @@ function parkState(){
 function checkParked(dt){
   if(L.done) return;
   const st=$('statusText'), box=$('status');
+  if(L.chal){ if(L.note>0) L.note-=dt; if(L.jack>0) L.jack-=dt; const r=chalStatus(); st.textContent=r.msg; box.className=r.cls; box.style.visibility=r.msg?'visible':'hidden'; return; }
   const ps=parkState(), {inside,total,flipped,tolA}=ps;
   /* in modul liber nu conteaza cu ce capat ai intrat */
   const off=L.free&&flipped?0:ps.off;
@@ -2771,7 +2830,7 @@ function ghostUpdate(){
    Timp: 300 intregi pana la tinta (cu toleranta sub 1 s), apoi scade liniar la 0 la 3 x tinta.
    Sub tinta: bonus de pana la 100 de puncte, maxim la 0,4 x tinta. */
 function declareParked(){
-  if(!L||L.done||screenName!=='game') return;
+  if(!L||L.done||L.chal||screenName!=='game') return;
   if(Math.abs(L.v)>0.08){L.note=1.8; L.noteText='Oprește vehiculul, apoi apasă „Am parcat”.'; return;}
   if(L.free){declareFree(); return;}
   const {inside,total,off,flipped,tolA,outParts}=parkState();
@@ -3645,6 +3704,8 @@ function renderHome(){
   $('hLearnSub').textContent='Lecții cu punctaj și demonstrație. Aici câștigi bani. '+stars+' din '+les.length*3+' stele.';
   const can=VORDER.filter(vk=>!save.owned.includes(vk)&&!buyBlock(vk)).map(vk=>VEH[vk].name);
   $('hFreeSub').textContent='Orice vehicul al tău în orice loc al tău, fără punctaj și fără timp. Consumă '+(mine.length&&mine.every(animalOf)?fuelWord(mine[0]).toLowerCase():'combustibil')+'.';
+  const cb=Object.keys(save.chal).length;
+  $('hChalSub').textContent='Slalom, slalom cu spatele și livrări contra cronometru, cu vehiculele tale. Câștigi bani la fiecare probă terminată.'+(cb?' Timpi proprii: '+cb+'.':'');
   $('hShopSub').textContent='Garajul tău: '+mine.length+' din '+VORDER.length+' vehicule.'+(save.admin?' Mod admin activ.':can.length?' Poți cumpăra: '+can.join(', ')+'.':'');
 }
 /* ---------- insigne: lista tuturor, cu cele castigate bifate ---------- */
@@ -3873,11 +3934,12 @@ function show(name){
   if(screenName==='game'&&L&&L.free) persist();   // la iesirea din modul liber se salveaza cat combustibil a ramas
   if((name==='free')&&!hasStarted()) name='start';
   screenName=name;
-  for(const id of ['menu','learn','shop','free','start','brief','quiz','win','login','admin']) $(id).classList.toggle('on',id===name);
+  if((name==='chal')&&!hasStarted()) name='start';
+  for(const id of ['menu','learn','shop','free','start','brief','quiz','win','login','admin','chal','chalEnd']) $(id).classList.toggle('on',id===name);
   $('hud').classList.toggle('on',name==='game'); $('playPanel').classList.toggle('on',name==='play');
   if(name==='menu'&&startGift()) welcomeOpen(true);
   if(name==='menu') badgeNotify();
-  if(name==='menu') renderHome(); else if(name==='learn') renderLearn(); else if(name==='shop') renderShop(); else if(name==='start') renderStart(); else if(name==='free') renderFree();
+  if(name==='menu') renderHome(); else if(name==='learn') renderLearn(); else if(name==='shop') renderShop(); else if(name==='start') renderStart(); else if(name==='free') renderFree(); else if(name==='chal') renderChal();
   resize();
   for(const k in inp) inp[k]=false;
 }
@@ -4058,14 +4120,14 @@ const cloud={on:!!window.FIREBASE_CONFIG_OVERRIDE||CLOUD_HOSTS.includes(location
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=()=>rej(new Error('Nu s-a încărcat '+src)); document.head.appendChild(s);});}
 const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
 /* ce se tine in cont din salvare; modul admin ramane al dispozitivului */
-const cloudState=()=>({money:save.money,lessons:save.lessons,owned:save.owned,ups:save.ups,fuel:save.fuel,free:save.free,gift:save.gift,badges:save.badges});
+const cloudState=()=>({money:save.money,lessons:save.lessons,owned:save.owned,ups:save.ups,fuel:save.fuel,free:save.free,gift:save.gift,badges:save.badges,chal:save.chal});
 /* pune pe dispozitiv progresul citit din cont */
 function cloudApply(d){
   cloud.applying=true;
   save.money=d.money|0; save.owned=Array.isArray(d.owned)?d.owned.filter((vk,i,a)=>VEH[vk]&&a.indexOf(vk)===i):[];
   save.ups={}; if(d.ups&&typeof d.ups==='object') for(const vk in d.ups) if(VEH[vk]&&Array.isArray(d.ups[vk])) save.ups[vk]=d.ups[vk].filter(u=>UPG[u]);
   save.fuel={}; if(d.fuel&&typeof d.fuel==='object') for(const vk in d.fuel) if(VEH[vk]&&typeof d.fuel[vk]==='number'&&d.fuel[vk]>=0) save.fuel[vk]=d.fuel[vk];
-  readFree(d.free); save.gift=d.gift===true; readBadges(d.badges);
+  readFree(d.free); save.gift=d.gift===true; readBadges(d.badges); readChal(d.chal);
   save.lessons={}; const dl=d.lessons||{}; for(const id in dl) if(LESSON_BY[id]&&dl[id]) save.lessons[id]={stars:dl[id].stars|0,best:dl[id].best|0};
   persist(); cloud.applying=false; cloud.dirty=false;
 }
@@ -4302,6 +4364,180 @@ function boot(data){
 const hot=window.claude&&window.claude.hot;
 if(hot&&hot.snapshot) hot.snapshot(()=>({screen:screenName, lesson:L?L.lesson:null}));
 if(hot&&hot.ready) hot.ready(boot); else boot((hot&&hot.data)||{});
+</script>
+<script>
+'use strict';
+
+/* =====================================================================
+   PROVOCARI: probe scurte contra cronometru, cu orice vehicul potrivit din garaj.
+   Se joaca pe drumul unui loc cunoscut, prelungit cat cere proba. Nu se parcheaza: tinta verde e ascunsa.
+   Starea probei este L.chal = {ck, cones, zones, gates, i, pen, ...}; timpul este L.clock plus penalizarile.
+   ===================================================================== */
+const chalSel={c:'slalom',v:{}};
+/* asezarea probei pentru un vehicul pe un drum de latime W, cu botul la pornire in x0: tot ce tine de geometrie, fara scena */
+function chalLayout(ck,vk,W,x0){
+  const V=VEH[vk], d=dims(V), zc=-W/2, nC=chainOf(V).length, o={ck,zc,cones:[],zones:[],dir:1};
+  if(ck==='slalom'){
+    const n=d.total>20?4:5, sp=1.3*d.total+4.5, x1=x0+Math.max(6,d.total*0.5+4);
+    /* vehiculele cu ampatament lung taie curba cu spatele: trec mai departe de con */
+    o.A=d.maxW/2+1.0+(nC?0.5:0)+Math.max(0,V.L-3)*0.3; o.sp=sp;
+    for(let i=0;i<n;i++) o.cones.push({x:x1+i*sp,z:zc,side:i%2?1:-1});
+    o.finish=x1+(n-1)*sp+0.6*sp; o.start=straightState(V,x0-d.front,zc,0); o.xNeed=o.finish+d.total+8;
+    o.dist=o.finish+d.back-o.start.x; o.par=Math.round(o.dist*1.08/(V.vmax*0.55)+4);
+  }else if(ck==='back'){
+    const n=3, sp=1.7*d.total+5, x1=x0+d.total+8;
+    o.A=d.maxW/2+1.1; o.sp=sp; o.dir=-1;
+    for(let i=0;i<n;i++) o.cones.push({x:x1+i*sp,z:zc,side:i%2?1:-1});
+    o.finish=x1-0.6*sp; o.start=straightState(V,x1+(n-1)*sp+0.6*sp+d.back,zc,0); o.xNeed=o.start.x+d.front+8;
+    o.dist=o.start.x+d.front-o.finish; o.par=Math.round(o.dist*1.08/(V.vrev*0.6)+8);
+  }else{
+    /* intre zone e loc destul ca un ansamblu lung sa schimbe partea drumului si sa se indrepte */
+    const zl=d.total+3.5, zw=d.maxW+1.8, near=-(zw/2+0.8), far=-W+(zw/2+0.8), gap=2.2*d.total+8;
+    for(let k=0;k<3;k++) o.zones.push({cx:x0+gap*0.75+zl/2+k*(zl+gap),cz:k%2?far:near,hx:zl/2,hz:zw/2,ang:0});
+    o.start=straightState(V,x0-d.front,zc,0); o.xNeed=o.zones[2].cx+zl/2+d.total*0.4+8;
+    o.dist=o.zones[2].cx+d.total/2-x0; o.par=Math.round(o.dist*1.05/(V.vmax*0.5)+3*3.5);
+  }
+  return o;
+}
+/* traseul ideal al punctului de referinta la slalom: z in functie de x (o unda care ocoleste conurile pe partea ceruta) */
+function chalPathZ(lay,x){
+  const c=lay.cones, x1=c[0].x, xn=c[c.length-1].x, sp=lay.sp, s0=c[0].side;
+  if(x<=x1-sp/2||x>=xn+sp/2) return lay.zc;
+  return lay.zc+lay.A*s0*Math.cos(Math.PI*(x-x1)/sp);
+}
+function chalBuild(ck,vk){
+  const pk=chalPlace(vk), P=LOC[pk], d=dims(VEH[vk]), x0=-(d.total*1.4+7), lay=chalLayout(ck,vk,P.road,x0);
+  buildLevel(vk,pk,placeMan(pk),true,Math.max(0,lay.xNeed-(P.gab*2.2+15)));
+  L.free=false; L.proc=null; L.hb=false; L.lesson=null; L.tg.visible=false; L.arrow.visible=false;
+  L.s=copyState(lay.start); L.s0=copyState(lay.start); L.par=lay.par;
+  const g=new THREE.Group(); g.userData.after0=true; world.add(g);
+  const ch={ck,vk,lay,group:g,cones:[],zones:[],i:0,pen:0,hitN:0,missN:0,hold:0,done:false,camT:null};
+  for(const c of lay.cones){
+    /* la vehiculele mari conurile sunt mai mari, ca sa se vada de sus */
+    const m=new THREE.Group(); m.position.set(c.x,0,c.z); m.scale.setScalar(Math.max(1,Math.min(1.8,d.total/8)));
+    const base=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.05,0.5),mat(0x2a2f35)); base.position.y=0.025; m.add(base);
+    const body=new THREE.Mesh(new THREE.ConeGeometry(0.2,0.75,12),new THREE.MeshLambertMaterial({color:0xff6a13,emissive:0x5a2205})); body.position.y=0.42; body.castShadow=true; m.add(body);
+    const band=new THREE.Mesh(new THREE.CylinderGeometry(0.105,0.14,0.14,12),new THREE.MeshLambertMaterial({color:0xf4f6f7,emissive:0x555555})); band.position.y=0.45; m.add(band);
+    g.add(m);
+    /* pe unde se trece: sageata verde pe sol, pe partea ceruta */
+    const mk=new THREE.Mesh(new THREE.CircleGeometry(0.55,3),new THREE.MeshBasicMaterial({color:0x3ddc84,transparent:true,opacity:0.75,depthWrite:false}));
+    mk.rotation.x=-Math.PI/2; mk.rotation.z=lay.dir>0?0:Math.PI; mk.position.set(c.x,0.05,c.z+c.side*lay.A); mk.renderOrder=4; g.add(mk);
+    ch.cones.push({x:c.x,z:c.z,side:c.side,mesh:m,mark:mk,down:false,passed:false});
+  }
+  if(lay.cones.length){
+    /* linia de sosire: banda in sah, de-a latul drumului */
+    const n=Math.floor(P.road/1), wm=mat(0xf4f6f7), bm=mat(0x14171a);
+    for(let i=0;i<n;i++) for(let r=0;r<2;r++){const q=new THREE.Mesh(new THREE.PlaneGeometry(0.5,1),(i+r)%2?wm:bm); q.rotation.x=-Math.PI/2; q.position.set(lay.finish+(r-0.5)*0.5,0.04,-P.road+0.5+i); g.add(q);}
+  }
+  lay.zones.forEach((z,k)=>{
+    const zm=new THREE.MeshBasicMaterial({color:0x3ddc84,transparent:true,opacity:0.14,depthWrite:false}), em=new THREE.MeshBasicMaterial({color:0x3ddc84});
+    const zg=new THREE.Group(), f=new THREE.Mesh(new THREE.PlaneGeometry(z.hx*2,z.hz*2),zm); f.rotation.x=-Math.PI/2; f.position.set(z.cx,0.035,z.cz); zg.add(f);
+    for(const [w,dd,x,zz] of [[z.hx*2,0.14,z.cx,z.cz-z.hz],[z.hx*2,0.14,z.cx,z.cz+z.hz],[0.14,z.hz*2,z.cx-z.hx,z.cz],[0.14,z.hz*2,z.cx+z.hx,z.cz]]){const e=new THREE.Mesh(new THREE.BoxGeometry(w,0.06,dd),em); e.position.set(x,0.05,zz); zg.add(e);}
+    g.add(zg); ch.zones.push({box:z,group:zg,fill:zm,edge:em,done:false});
+  });
+  L.chal=ch; chalFocus(); chalZoneUi();
+  syncMeshes(); snapCamera();
+}
+/* spre ce se uita camera: urmatorul con, urmatoarea zona sau sosirea */
+function chalFocus(){
+  const ch=L.chal, lay=ch.lay, W=L.W;
+  if(ch.zones.length){const z=ch.zones[Math.min(ch.i,2)].box; ch.camT={cx:z.cx,cz:z.cz,hx:z.hx,hz:z.hz,ang:0}; return;}
+  const c=ch.cones[ch.i], x=c?c.x:lay.finish;
+  ch.camT={cx:x,cz:lay.zc,hx:1,hz:Math.min(W/2-1,lay.A+2.5),ang:0};
+}
+function chalZoneUi(){
+  const ch=L.chal; ch.zones.forEach((z,k)=>{const cur=k===ch.i&&!ch.done; z.group.visible=!z.done||true; z.fill.opacity=z.done?0.05:cur?0.22:0.08; z.edge.color.setHex(z.done?0x5c6066:cur?0x3ddc84:0x8a939c); z.fill.color.setHex(z.done?0x5c6066:cur?0x3ddc84:0x8a939c);});
+}
+const CONE_PEN=3, GATE_PEN=5;
+function chalPenalty(sec,text,x,z){const ch=L.chal; ch.pen+=sec; floater(text,x,z,'#ffc21a'); beep(220,0.12,'square',0.12); buzz(40);}
+function chalTime(){return L.clock+L.chal.pen;}
+/* dupa fiecare pas de miscare: conuri lovite, porti trecute, zone atinse, sosire */
+function chalUpdate(dt){
+  const ch=L.chal; if(!ch||ch.done) return;
+  const V=L.V, s=L.s, parts=partsOf(V,s), lay=ch.lay;
+  for(const c of ch.cones){
+    if(c.down) continue;
+    if(parts.some(p=>pointIn(p,[c.x,c.z],0.2))){c.down=true; ch.hitN++; c.mesh.rotation.z=Math.PI/2*0.92; c.mesh.position.y=0.2*c.mesh.scale.x; chalPenalty(CONE_PEN,'+'+CONE_PEN+' s',c.x,c.z);}
+  }
+  if(ch.cones.length){
+    /* poarta: punctul de referinta trece de con pe partea ceruta */
+    const c=ch.cones[lay.dir>0?ch.i:ch.cones.length-1-ch.i];
+    if(c&&(lay.dir>0?s.x>=c.x:s.x<=c.x)){
+      c.passed=true; c.mark.visible=false; ch.i++;
+      if((s.z-c.z)*c.side<=0){ch.missN++; chalPenalty(GATE_PEN,'Poartă ratată: +'+GATE_PEN+' s',c.x,c.z);} else beep(880,0.07,'triangle',0.1);
+      chalFocus();
+    }
+    const end=lay.dir>0?rearPoint(V,s)[0]>=lay.finish:s.x+Math.cos(s.th)*L.d.front<=lay.finish;
+    if(ch.i>=ch.cones.length&&end) chalFinish();
+  }else{
+    const z=ch.zones[ch.i];
+    let inside=true; for(const p of parts) for(const c of corners(p)) if(!pointIn(z.box,c,0.05)){inside=false; break;}
+    ch.inZone=inside;
+    if(inside&&Math.abs(L.v)<0.05){ch.hold+=dt; if(ch.hold>=0.6){z.done=true; ch.i++; ch.hold=0; ch.inZone=false; beep(880,0.12,'triangle',0.12); floater('Livrat '+ch.i+' din 3',z.box.cx,z.box.cz,'#3ddc84'); if(ch.i>=3) chalFinish(); else{chalFocus(); chalZoneUi();}}}
+    else ch.hold=0;
+  }
+}
+function chalStatus(){
+  const ch=L.chal, lay=ch.lay; let msg='', cls='';
+  if(L.note>0){cls='warn'; msg=L.noteText;}
+  else if(L.jack>0){cls='bad'; msg='Unghi prea închis între elementele ansamblului. Mergi înainte și îndreaptă.';}
+  else if(ch.zones.length) msg=ch.inZone?(cls='good','Ești în zonă. Oprește complet.'):'Livrarea '+(ch.i+1)+' din 3: oprește cu tot vehiculul în dreptunghiul verde.';
+  else if(ch.i<ch.cones.length){const c=ch.cones[lay.dir>0?ch.i:ch.cones.length-1-ch.i], left=c.side<0; msg='Conul '+(ch.i+1)+' din '+ch.cones.length+': ocolește-l prin '+(left?'stânga':'dreapta')+(lay.dir<0&&ch.i===0&&L.clock===0?', cu spatele (R).':'.');}
+  else msg='Treci linia de sosire cu tot vehiculul.';
+  return {msg,cls};
+}
+/* banii unei probe terminate: jumatate din castigul maxim al vehiculului la timpul-tinta sau mai bine, mai putin peste el */
+function chalPay(vk,par,time){return Math.round(VEH[vk].pay*0.5*Math.max(0.3,Math.min(1,par/time))/10)*10;}
+function chalFinish(){
+  const ch=L.chal; ch.done=true; L.done=true; chalZoneUi();
+  const t=Math.round(chalTime()*10)/10, key=chalKey(ch.ck,ch.vk), old=save.chal[key]||0, record=!old||t<old, pay=chalPay(ch.vk,ch.lay.par,t);
+  save.money+=pay; if(record) save.chal[key]=t; persist();
+  beep(660,0.15,'triangle'); setTimeout(()=>beep(880,0.15,'triangle'),140); setTimeout(()=>beep(1320,0.3,'triangle'),280);
+  ch.result={time:t,pay,record,old};
+  $('ceEyebrow').textContent=record&&old?'Provocare terminată · record nou':'Provocare terminată';
+  $('ceTitle').textContent=CHAL[ch.ck].n+' · '+VEH[ch.vk].name;
+  $('ceStats').innerHTML='<dt>Timp de mers</dt><dd>'+clockStr(L.clock)+'</dd>'
+    +'<dt>Penalizări ('+ch.hitN+(ch.hitN===1?' con':' conuri')+(ch.cones.length?', '+ch.missN+(ch.missN===1?' poartă ratată':' porți ratate'):'')+')</dt><dd>+'+ch.pen+' s</dd>'
+    +'<dt>Timp final</dt><dd><strong>'+t.toFixed(1).replace('.',',')+' s</strong></dd>'
+    +'<dt>Timp-țintă</dt><dd>'+ch.lay.par+' s</dd>'
+    +'<dt>Cel mai bun timp al tău</dt><dd>'+(save.chal[key]).toFixed(1).replace('.',',')+' s</dd>'
+    +(L.hits?'<dt>Amenzi pentru lovituri</dt><dd>−'+fmtLei(L.fines)+'</dd>':'')
+    +'<dt>Câștig</dt><dd><strong>+'+fmtLei(pay)+'</strong></dd>';
+  setTimeout(()=>{ if(L&&L.chal===ch&&screenName==='game') show('chalEnd'); },900);
+}
+function startChal(ck,vk){
+  chalBuild(ck,vk); wheelAng=0; kbUsed=false; setGear(CHAL[ck].dir<0?-1:1); look.user=0; look.cur=0; auxUi();
+  $('lvl').innerHTML=VEH[vk].name+'<small>'+CHAL[ck].n+' · <span id="clock"></span></small>';
+  $('money').textContent=fmtLei(save.money); $('bDone').hidden=true;
+  show('game'); sndLevelStart();
+}
+/* ---------- ecranul cu provocari ---------- */
+function renderChal(){
+  purseUi(); const list=$('chList'); list.innerHTML='';
+  $('chWx').textContent='Vremea și lumina sunt cele alese ultima dată la o lecție sau în modul liber: '+WEATHER[weather].name.toLowerCase()+(night?', noapte':', zi')+'. Timpul-țintă nu se schimbă cu vremea.';
+  for(const ck of CORDER){
+    const C=CHAL[ck], vs=chalVehicles(ck), card=document.createElement('div'); card.className='chcard'; card.id='ch_'+ck;
+    const h=document.createElement('h3'); h.textContent=C.n; card.appendChild(h);
+    const p=document.createElement('p'); p.textContent=C.d; card.appendChild(p);
+    if(!vs.length){const w=document.createElement('p'); w.className='chnote'; w.id='chNo_'+ck; w.textContent=C.need; card.appendChild(w); list.appendChild(card); continue;}
+    if(!vs.includes(chalSel.v[ck])) chalSel.v[ck]=vs[0];
+    const vk=chalSel.v[ck], sel=document.createElement('select'); sel.id='chVeh_'+ck; sel.setAttribute('aria-label','Vehicul pentru '+C.n);
+    for(const v of vs){const o=document.createElement('option'); o.value=v; o.textContent=VEH[v].name; o.selected=v===vk; sel.appendChild(o);}
+    sel.addEventListener('change',e=>{chalSel.v[ck]=e.target.value; renderChal();});
+    card.appendChild(sel);
+    const P=LOC[chalPlace(vk)], lay=chalLayout(ck,vk,P.road,0), best=save.chal[chalKey(ck,vk)];
+    const i=document.createElement('p'); i.className='chnote'; i.id='chInfo_'+ck;
+    i.textContent='Timp-țintă '+lay.par+' s · până la '+fmtLei(chalPay(vk,lay.par,lay.par))+(best?' · cel mai bun timp al tău: '+best.toFixed(1).replace('.',',')+' s':' · încă nejucată cu acest vehicul');
+    card.appendChild(i);
+    const b=document.createElement('button'); b.className='btn primary'; b.id='chGo_'+ck; b.textContent='Pornește';
+    b.addEventListener('click',()=>{audioInit(); if(fsWanted) fsEnter(); startChal(ck,chalSel.v[ck]);});
+    card.appendChild(b); list.appendChild(card);
+  }
+}
+$('hChal').addEventListener('click',()=>show('chal'));
+$('chBack').addEventListener('click',()=>show('menu'));
+$('ceRetry').addEventListener('click',()=>startChal(L.chal.ck,L.chal.vk));
+$('ceList').addEventListener('click',()=>show('chal'));
 </script>
 </body>
 </html>
